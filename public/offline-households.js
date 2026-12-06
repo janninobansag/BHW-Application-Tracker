@@ -1,5 +1,8 @@
 import { effectiveHouseholds, queueWorkerHousehold, queueWorkerHouseholdDelete } from "/worker-offline-store.js";
 import { classificationOptions, civilStatusOptions, covidOptions, educationOptions, familyPlanningOptions, incomeOptions, membershipOptions, nipOptions, nutritionOptions, relationshipOptions, religionOptions } from "/household-options.js";
+import { cmToFeetInches, feetInchesToCm } from "/height-conversion.js";
+import { isAllowedNumericInput } from "/numeric-field.js";
+import { kgToLbs, lbsToKg } from "/weight-conversion.js";
 
 const node = (tag, className = "", text = "") => { const item = document.createElement(tag); item.className = className; item.textContent = text; return item; };
 const createMember = () => ({ id: crypto.randomUUID(), surname: "", firstName: "", middleName: "", relationship: "", sex: "M", birthday: "", heightCm: "", weightKg: "", birthPlace: "", classifications: ["", "", "", ""], religion: "", civilStatus: "", education: "", nipStatus: "", covidStatus: "", profileRemarks: "", philhealthId: "", membershipType: "", nutritionStatus: "", sexuallyActive: "", lastMenstrualPeriod: "", familyPlanningMethod: "", cancer: "", mentalHealth: "", hypertension: "", diabetes: "", tbDots: "", healthRemarks: "" });
@@ -22,6 +25,98 @@ function field(host, label, value, change, options = null, settings = {}) {
   control.value = value || ""; control.required = !!settings.required;
   control.addEventListener("input", () => change(control.value));
   wrap.append(title, control); host.append(wrap); return control;
+}
+
+function measurementInput(wrap, label, value, inputMode, maxLength, onInput) {
+  const id = `household-${crypto.randomUUID()}`;
+  const title = node("label", "", label); title.htmlFor = id;
+  const input = document.createElement("input"); input.id = id; input.type = "text"; input.inputMode = inputMode; input.maxLength = maxLength; input.value = value || "";
+  input.dataset.lastAllowed = input.value;
+  input.addEventListener("input", () => {
+    if (onInput(input.value) === false) input.value = input.dataset.lastAllowed || "";
+    else input.dataset.lastAllowed = input.value;
+  });
+  wrap.append(title, input);
+  return input;
+}
+
+function heightField(host, member) {
+  const wrap = node("div", "household-field household-height-field");
+  const id = `household-${crypto.randomUUID()}`;
+  const title = node("label", "", "Height"); title.htmlFor = `${id}-unit`;
+  const unit = document.createElement("select"); unit.id = `${id}-unit`; unit.setAttribute("aria-label", "Height unit");
+  for (const [value, label] of [["cm", "Centimeters (cm)"], ["ft", "Feet and inches (ft / in)"]]) { const option = node("option", "", label); option.value = value; unit.append(option); }
+  const centimeters = measurementInput(wrap, "Height in centimeters", member.heightCm, "decimal", 6, (raw) => {
+    if (!isAllowedNumericInput(raw) || (raw && Number(raw) > 300)) return false;
+    member.heightCm = raw && Number(raw) > 0 ? raw : "";
+    announce();
+    return true;
+  });
+  centimeters.id = `${id}-cm`;
+  title.htmlFor = unit.id;
+  const parts = node("div", "household-measurement-inputs");
+  const feetWrap = node("div", "household-measurement-part");
+  const inchesWrap = node("div", "household-measurement-part");
+  const initial = cmToFeetInches(member.heightCm);
+  const feet = measurementInput(feetWrap, "Feet", initial.feet, "numeric", 1, updateHeight);
+  const inches = measurementInput(inchesWrap, "Inches", initial.inches, "decimal", 5, updateHeight);
+  parts.append(feetWrap, inchesWrap);
+  const help = node("small", "", member.heightCm ? `Saved as ${member.heightCm} cm.` : "Enter a height up to 300 cm."); help.setAttribute("aria-live", "polite");
+  function announce() { help.textContent = member.heightCm ? `Saved as ${member.heightCm} cm.` : "Enter a height up to 300 cm."; }
+  function updateHeight() {
+    if (!/^\d?$/.test(feet.value) || Number(feet.value) > 9 || !/^(?:\d{0,2}(?:\.\d{0,2})?|\.\d{1,2})$/.test(inches.value) || (inches.value && Number(inches.value) >= 12)) return false;
+    member.heightCm = feetInchesToCm(feet.value, inches.value);
+    announce();
+    return true;
+  }
+  unit.addEventListener("change", () => {
+    if (unit.value === "ft") {
+      const converted = cmToFeetInches(member.heightCm); feet.value = converted.feet; inches.value = converted.inches;
+      feet.dataset.lastAllowed = feet.value; inches.dataset.lastAllowed = inches.value;
+      centimeters.hidden = true; parts.hidden = false;
+    } else {
+      member.heightCm = feetInchesToCm(feet.value, inches.value); centimeters.value = member.heightCm;
+      centimeters.dataset.lastAllowed = centimeters.value;
+      centimeters.hidden = false; parts.hidden = true;
+    }
+    announce();
+  });
+  wrap.insertBefore(unit, centimeters.previousElementSibling);
+  wrap.append(parts, help); parts.hidden = true; host.append(wrap);
+}
+
+function weightField(host, member) {
+  const wrap = node("div", "household-field household-measurement-field");
+  const id = `household-${crypto.randomUUID()}`;
+  const title = node("label", "", "Weight"); title.htmlFor = `${id}-unit`;
+  const unit = document.createElement("select"); unit.id = `${id}-unit`; unit.setAttribute("aria-label", "Weight unit");
+  for (const [value, label] of [["kg", "Kilograms (kg)"], ["lbs", "Pounds (lbs)"]]) { const option = node("option", "", label); option.value = value; unit.append(option); }
+  let pounds = "";
+  const input = measurementInput(wrap, "Weight in kilograms", member.weightKg, "decimal", 6, (raw) => {
+    if (!isAllowedNumericInput(raw)) return false;
+    if (unit.value === "kg") {
+      if (raw && Number(raw) > 300) return false;
+      member.weightKg = raw && Number(raw) > 0 ? raw : "";
+    } else {
+      if (raw && Number(raw) > 300 / 0.45359237) return false;
+      pounds = raw; member.weightKg = lbsToKg(raw);
+    }
+    announce();
+    return true;
+  });
+  input.id = `${id}-value`;
+  const help = node("small", "", member.weightKg ? `Saved as ${member.weightKg} kg.` : "Enter a weight up to 300 kg."); help.setAttribute("aria-live", "polite");
+  function announce() { help.textContent = member.weightKg ? `Saved as ${member.weightKg} kg.` : "Enter a weight up to 300 kg."; }
+  unit.addEventListener("change", () => {
+    if (unit.value === "lbs") {
+      pounds = kgToLbs(member.weightKg); input.value = pounds; input.setAttribute("aria-label", "Weight in pounds"); input.previousElementSibling.textContent = "Weight in pounds";
+    } else {
+      member.weightKg = lbsToKg(pounds); input.value = member.weightKg; input.setAttribute("aria-label", "Weight in kilograms"); input.previousElementSibling.textContent = "Weight in kilograms";
+    }
+    input.dataset.lastAllowed = input.value;
+    announce();
+  });
+  wrap.insertBefore(unit, input.previousElementSibling); wrap.append(help); host.append(wrap);
 }
 
 function dateField(host, label, value, change, required = false) {
@@ -153,7 +248,7 @@ export function renderOfflineHouseholds(root, contents, route, onSaved) {
   function buildMembers() { memberHost.replaceChildren(); add.hidden = profile.members.length >= 10; for (const [index, member] of profile.members.entries()) { const detailNode = node("details", "household-member"); if (index === profile.members.length - 1) detailNode.open = true; detailNode.append(node("summary", "", `${index + 1}. ${member.surname || member.firstName ? `${member.surname}, ${member.firstName}` : "New member"}`)); const body = grid(detailNode); memberHost.append(detailNode);
       for (const [key, label, required] of [["surname", "Surname", true], ["firstName", "First name", true], ["middleName", "Middle name", false]]) field(body, label, member[key], (value) => { member[key] = value; }, null, { required, maxLength: 100 });
       relationshipField(body, "Relationship to head", member.relationship, (value) => { member.relationship = value; }, true); field(body, "Sex", member.sex, (value) => { member.sex = value; }, [["M", "Male"], ["F", "Female"]]); dateField(body, "Birthday", member.birthday, (value) => { member.birthday = value; }, true);
-      for (const [key, label] of [["heightCm", "Height (cm)"], ["weightKg", "Weight (kg)"], ["birthPlace", "Birth place"]]) field(body, label, member[key], (value) => { member[key] = value; });
+      heightField(body, member); weightField(body, member); field(body, "Birth place", member.birthPlace, (value) => { member.birthPlace = value; });
       quarters.forEach((label, place) => classificationField(body, `${label} classification`, member.classifications[place], (value) => { member.classifications[place] = value; }));
       religionField(body, member.religion, (value) => { member.religion = value; });
       for (const [key, label, choices] of [["civilStatus", "Civil status", civilStatusOptions], ["education", "Education", educationOptions], ["nipStatus", "NIP vaccination", nipOptions], ["covidStatus", "COVID vaccination", covidOptions], ["profileRemarks", "Remarks", null]]) field(body, label, member[key], (value) => { member[key] = value; }, choices);
