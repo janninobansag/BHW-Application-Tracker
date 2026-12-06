@@ -9,6 +9,7 @@ import { prepareWorkerWorkspace, queueWorkerHousehold, readWorkerContents, syncW
 import { classificationOptions, civilStatusOptions, covidOptions, educationOptions, familyPlanningOptions, incomeOptions, membershipOptions, nipOptions, nutritionOptions, relationshipOptions, religionOptions } from "@/public/household-options.js";
 import { cmToFeetInches, feetInchesToCm } from "@/public/height-conversion.js";
 import { isAllowedNumericInput } from "@/public/numeric-field.js";
+import { kgToLbs, lbsToKg } from "@/public/weight-conversion.js";
 import { firstHouseholdValidationIssue, type HouseholdValidationIssue } from "@/backend/src/household-profile";
 
 const blankMember = (): HouseholdMember => ({
@@ -81,6 +82,35 @@ function HeightField({ value, onChange }: { value: string; onChange: (value: str
     <label htmlFor={`${id}-unit`}>Height unit{flagged && <span className="household-required-mark is-missing" aria-hidden="true"> *</span>}</label>
     <select id={`${id}-unit`} value={unit} onChange={(event) => changeUnit(event.target.value as "cm" | "feet")}><option value="cm">Centimeters (cm)</option><option value="feet">Feet and inches</option></select>
     {unit === "cm" ? <label htmlFor={`${id}-cm`}>Height (cm)<input id={`${id}-cm`} type="text" inputMode="decimal" maxLength={6} value={value} onChange={(event) => { if (!isAllowedNumericInput(event.target.value, "decimal")) return; if (flagged) clear(); onChange(event.target.value); }} aria-invalid={flagged} data-profile-issue={flagged || undefined} aria-describedby={flagged ? `${id}-error` : undefined} /></label> : <><div className="household-height-parts"><label htmlFor={`${id}-feet`}>Feet<input id={`${id}-feet`} type="text" inputMode="numeric" maxLength={1} value={feet} onChange={(event) => { if (/^\d?$/.test(event.target.value)) updateFeet(event.target.value, inches); }} aria-invalid={flagged} data-profile-issue={flagged || undefined} aria-describedby={flagged ? `${id}-error` : undefined} /></label><label htmlFor={`${id}-inches`}>Inches<input id={`${id}-inches`} type="text" inputMode="decimal" maxLength={5} value={inches} onChange={(event) => { const next = event.target.value; if (/^(?:\d{0,2}(?:\.\d{0,2})?)?$/.test(next) && (next === "" || Number(next) < 12)) updateFeet(feet, next); }} /></label></div><small aria-live="polite">{value ? `Saved as ${value} cm` : "Enter feet and inches to convert to cm."}</small></>}
+    {flagged && <small id={`${id}-error`} className="household-field-error">{issue?.message}</small>}
+  </div>;
+}
+
+function WeightField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const id = useId();
+  const memberIndex = useContext(MemberIndexContext);
+  const { issue, clear } = useContext(IssueContext);
+  const flagged = issue?.path === fieldPath("Weight (kg)", memberIndex);
+  const [unit, setUnit] = useState<"kg" | "lbs">("kg");
+  const [draft, setDraft] = useState(value);
+
+  const changeUnit = (next: "kg" | "lbs") => {
+    setDraft(next === "lbs" ? kgToLbs(value) : value);
+    setUnit(next);
+  };
+
+  const updateWeight = (next: string) => {
+    if (!isAllowedNumericInput(next, "decimal")) return;
+    if (next && Number(next) > (unit === "kg" ? 300 : 661.38)) return;
+    setDraft(next);
+    if (flagged) clear();
+    onChange(unit === "kg" ? next : lbsToKg(next) || (next && Number(next) === 0 ? "0" : ""));
+  };
+
+  return <div className="household-field household-measurement-field">
+    <label htmlFor={`${id}-unit`}>Weight unit{flagged && <span className="household-required-mark is-missing" aria-hidden="true"> *</span>}</label>
+    <select id={`${id}-unit`} value={unit} onChange={(event) => changeUnit(event.target.value as "kg" | "lbs")}><option value="kg">Kilograms (kg)</option><option value="lbs">Pounds (lbs)</option></select>
+    <label className="household-measurement-value" htmlFor={`${id}-value`}>Weight ({unit})<input id={`${id}-value`} type="text" inputMode="decimal" maxLength={6} value={draft} onChange={(event) => updateWeight(event.target.value)} aria-invalid={flagged} data-profile-issue={flagged || undefined} aria-describedby={flagged ? `${id}-error` : undefined} /></label>
     {flagged && <small id={`${id}-error`} className="household-field-error">{issue?.message}</small>}
   </div>;
 }
@@ -263,7 +293,7 @@ export function HouseholdEditor({ user, barangays, puroks, sitios, existing }: {
         {profile.members.map((member, index) => <MemberIndexContext.Provider value={index} key={member.id}><details className="household-member" open={index === 0}><summary><strong>{index + 1}. {member.surname || member.firstName ? `${member.surname}, ${member.firstName}` : "New member"}</strong><span>{member.relationship || "Member details"}</span></summary><div className="household-member-body"><div className="household-grid three">
           <Field label="Surname" value={member.surname} onChange={(value) => updateMember(member.id, "surname", value)} required attempted={attempted} maxLength={100} /><Field label="First name" value={member.firstName} onChange={(value) => updateMember(member.id, "firstName", value)} required attempted={attempted} maxLength={100} /><Field label="Middle name" value={member.middleName} onChange={(value) => updateMember(member.id, "middleName", value)} maxLength={100} />
           <RelationshipField label="Relationship to head" value={member.relationship} onChange={(value) => updateMember(member.id, "relationship", value)} required attempted={attempted} /><SelectField label="Sex" value={member.sex} onChange={(value) => updateMember(member.id, "sex", value as "M" | "F")} options={[["M", "Male"], ["F", "Female"]]} /><DateField label="Birthday" value={member.birthday} onChange={(value) => updateMember(member.id, "birthday", value)} required attempted={attempted} />
-          <HeightField value={member.heightCm} onChange={(value) => updateMember(member.id, "heightCm", value)} /><Field label="Weight (kg)" value={member.weightKg} onChange={(value) => updateMember(member.id, "weightKg", value)} inputMode="decimal" /><Field label="Birth place" value={member.birthPlace} onChange={(value) => updateMember(member.id, "birthPlace", value)} maxLength={120} />
+          <HeightField value={member.heightCm} onChange={(value) => updateMember(member.id, "heightCm", value)} /><WeightField value={member.weightKg} onChange={(value) => updateMember(member.id, "weightKg", value)} /><Field label="Birth place" value={member.birthPlace} onChange={(value) => updateMember(member.id, "birthPlace", value)} maxLength={120} />
           {quarters.map((quarter, position) => <ClassificationField key={quarter} label={`${quarter} classification`} value={member.classifications[position]} onChange={(value) => updateMember(member.id, "classifications", member.classifications.map((entry, place) => place === position ? value : entry) as HouseholdMember["classifications"])} />)}
           <ReligionField value={member.religion} onChange={(value) => updateMember(member.id, "religion", value)} attempted={attempted} /><SelectField label="Civil status" value={member.civilStatus} onChange={(value) => updateMember(member.id, "civilStatus", value)} options={civilStatusOptions} /><SelectField label="Education" value={member.education} onChange={(value) => updateMember(member.id, "education", value)} options={educationOptions} /><SelectField label="NIP vaccination" value={member.nipStatus} onChange={(value) => updateMember(member.id, "nipStatus", value)} options={nipOptions} /><SelectField label="COVID vaccination" value={member.covidStatus} onChange={(value) => updateMember(member.id, "covidStatus", value)} options={covidOptions} /><Field label="Remarks" value={member.profileRemarks} onChange={(value) => updateMember(member.id, "profileRemarks", value)} maxLength={240} />
         </div>{profile.members.length > 1 && <button type="button" className="household-remove" onClick={() => update("members", profile.members.filter((item) => item.id !== member.id))}><Trash2 aria-hidden="true" />Remove member</button>}</div></details></MemberIndexContext.Provider>)}
