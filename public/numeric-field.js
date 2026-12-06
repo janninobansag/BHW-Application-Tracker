@@ -1,3 +1,5 @@
-export function isAllowedNumericInput(value, mode = "decimal") {
-  return mode === "numeric" ? /^\d{0,3}$/.test(value) : /^(?:\d{0,3}(?:\.\d{0,2})?|\.\d{1,2})$/.test(value);
+export function isAllowedNumericInput(value, mode) {
+  if (mode === "numeric") return /^\d{0,4}$/.test(value);
+  if (mode === "decimal") return /^\d{0,3}(?:\.\d{0,2})?$/.test(value);
+  return true;
 }
