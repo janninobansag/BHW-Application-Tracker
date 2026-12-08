@@ -8,11 +8,12 @@ import { PwaInstallButton } from "@/Client/views/components/pwa-install-button";
 import { SidebarNavigation } from "@/Client/views/components/sidebar-navigation";
 import Link from "next/link";
 import { WorkerOfflineAccess } from "@/Client/views/components/worker-offline-access";
+import { AppFooter } from "@/Client/views/components/app-footer";
 
 export function AppShell({ user, title, eyebrow, children, contentClassName = "", headingAside }: {
   user: AppUser; title: string; eyebrow: string; children: React.ReactNode; contentClassName?: string; headingAside?: React.ReactNode;
 }) {
-  const compact = ["Dashboard", "Vitamin A & Deworming", "Operation Timbang", "Household Profiling", "Household summary", "Add household", "Edit household", "Worker activity"].includes(title);
+  const compact = ["Dashboard", "Vitamin A & Deworming", "Operation Timbang", "Household Profiling", "Household summary", "Add household", "Edit household", "Worker activity", "Feedback"].includes(title);
   const description = compact ? "" : title === "Administration" ? "Your people and communities, in one workspace." : title === "Notifications" ? "Review recent age updates for children in your care." : "Keep each child’s details complete and up to date.";
   return <div className="app-shell">
     <a className="skip-link" href="#workspace-title">Skip to content</a>
@@ -30,6 +31,7 @@ export function AppShell({ user, title, eyebrow, children, contentClassName = ""
         <div className="header-account-actions"><MobileNavigation user={user} /><div className="mobile-header-install"><PwaInstallButton /></div><AgeNotifications key={user.id} user={user} /><ProfileMenu user={user} /></div>
       </header>
       <main className={`content ${contentClassName}`}><div className={`page-heading${compact ? " compact-page-heading" : ""}`}><div>{eyebrow && !compact && <p className="eyebrow">{eyebrow}</p>}<h1 id="workspace-title" tabIndex={-1}>{title}</h1>{description && <p className="page-description">{description}</p>}</div>{headingAside !== undefined ? <div className="page-heading-aside">{headingAside}</div> : compact ? (user.role === "bhw" && title !== "Dashboard" ? <div id="record-status-slot" /> : null) : <span className="signed-in"><span>{user.role === "admin" ? "Administrator" : "Health worker"}</span><strong>{user.display_name}</strong></span>}</div>{children}</main>
+      <AppFooter user={user} />
     </div>
   </div>;
 }

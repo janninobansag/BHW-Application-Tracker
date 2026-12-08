@@ -16,7 +16,7 @@ export function WorkerOfflineAccess({ userId }: { userId: string }) {
       busy = true;
       try {
         if (!prepared) { await prepareWorkerWorkspace(userId, () => !disposed); prepared = true; }
-        const copies = await Promise.all([readWorkerContents(), readWorkerContents("timbang"), readWorkerContents("households")]);
+        const copies = await Promise.all([readWorkerContents(), readWorkerContents("timbang"), readWorkerContents("households"), readWorkerContents("feedback")]);
         if (copies.some((copy) => copy?.pending.length)) await syncAllWorkerChanges();
       } catch { /* Registry controls keep their existing local-save and retry feedback. */ }
       finally { busy = false; }

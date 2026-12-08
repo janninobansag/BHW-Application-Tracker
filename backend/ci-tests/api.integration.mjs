@@ -123,6 +123,24 @@ test("authenticated worker CRUD, assignment access, and filtered Excel export", 
   const adminOnly = await request("/api/admin/users", { cookie: workerLogin.cookie });
   assert.equal(adminOnly.status, 403, "BHWs must not access admin account management");
 
+  const feedbackBody = { id: "integration-feedback-1", category: "suggestion", message: "A clearer feedback button would help workers." };
+  assert.equal((await request("/api/feedback", { method: "POST", body: feedbackBody })).status, 401);
+  assert.equal((await request("/api/feedback", { method: "POST", cookie: workerLogin.cookie, body: { ...feedbackBody, message: "Too short" } })).status, 400);
+  assert.equal((await request("/api/admin/feedback", { cookie: workerLogin.cookie })).status, 403);
+  assert.equal((await request("/api/feedback", { method: "POST", cookie: workerLogin.cookie, body: feedbackBody })).status, 200);
+  assert.equal((await request("/api/feedback", { method: "POST", cookie: workerLogin.cookie, body: feedbackBody })).status, 200, "a lost response can be retried with the same ID");
+  assert.equal((await request("/api/feedback", { method: "POST", cookie: workerLogin.cookie, body: { ...feedbackBody, message: "A different message that should conflict." } })).status, 409);
+  assert.equal(await database.collection("feedback").countDocuments({ id: feedbackBody.id }), 1);
+  const feedbackList = await (await request("/api/admin/feedback?status=new", { cookie: admin.cookie })).json();
+  assert.equal(feedbackList.total, 1);
+  assert.equal(feedbackList.feedback[0].author_name, "Integration Worker");
+  assert.equal(feedbackList.feedback[0].message, feedbackBody.message);
+  assert.equal((await request(`/api/admin/feedback/${feedbackBody.id}`, { method: "PATCH", cookie: workerLogin.cookie, body: { status: "resolved" } })).status, 403);
+  assert.equal((await request(`/api/admin/feedback/${feedbackBody.id}`, { method: "PATCH", cookie: admin.cookie, body: { status: "invalid" } })).status, 400);
+  assert.equal((await request(`/api/admin/feedback/${feedbackBody.id}`, { method: "PATCH", cookie: admin.cookie, body: { status: "resolved" } })).status, 200);
+  assert.equal((await (await request("/api/admin/feedback?status=new", { cookie: admin.cookie })).json()).total, 0);
+  assert.equal((await (await request("/api/admin/feedback?status=resolved", { cookie: admin.cookie })).json()).total, 1);
+
   const unassignedPurokChild = await request("/api/children", {
     method: "POST",
     cookie: workerLogin.cookie,

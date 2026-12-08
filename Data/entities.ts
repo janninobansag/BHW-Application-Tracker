@@ -39,6 +39,8 @@ export type { HouseholdInput, HouseholdMember, HouseholdProfile } from "../backe
 
 export type ManagedUser = AppUser & { assigned_ids: string | null; assigned_purok_ids: string | null };
 
+export type UserFeedback = { id: string; author_id: string; author_name: string; category: "bug" | "suggestion" | "other"; message: string; status: "new" | "in_review" | "resolved"; created_at: string; updated_at: string };
+
 export type WorkerRecords = {
   worker: Pick<AppUser, "id" | "display_name" | "username" | "is_active">;
   counts: { deworming: number; timbang: number; total: number };

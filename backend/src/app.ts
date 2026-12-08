@@ -16,6 +16,9 @@ type Barangay = { id: string; name: string; created_at?: string };
 type Sitio = { id: string; name: string; barangay_id: string; created_at?: string };
 type Purok = { id: string; name: string; barangay_id: string; created_at?: string };
 type Child = { id: string; name: string; surname?: string; first_name?: string; middle_initial?: string; birthday: string; sex: "F" | "M"; parents: string; barangay_id: string; purok_id: string; created_by: string; created_at: string; updated_at: string } & Partial<Measurements>;
+type FeedbackCategory = "bug" | "suggestion" | "other";
+type FeedbackStatus = "new" | "in_review" | "resolved";
+type Feedback = { id: string; author_id: string; author_name: string; category: FeedbackCategory; message: string; status: FeedbackStatus; created_at: string; updated_at: string };
 const recordCollection = (req: Request) => req.path.startsWith("/api/operation-timbang") ? "operation_timbang" : "children";
 const now = () => new Date().toISOString();
 const publicUser = (user: User): UserPublic => {
@@ -192,6 +195,47 @@ router.use("/api", requireUser);
 router.use("/api", (_req, res, next) => {
   if ((res.locals.user as User).must_change_password) return message(res, 403, "Change your temporary password before accessing records.");
   return next();
+});
+
+router.post("/api/feedback", authRateLimit("feedback", 30, 60_000, (_req, res) => (res.locals.user as User).id), async (req, res, next) => {
+  try {
+    const user = res.locals.user as User;
+    const { id, category, message: rawMessage } = req.body;
+    const body = typeof rawMessage === "string" ? rawMessage.trim() : "";
+    if (!validId(id) || !["bug", "suggestion", "other"].includes(category) || body.length < 10 || body.length > 2000) return message(res, 400, "Choose a category and enter 10–2,000 characters of feedback.");
+    const collection = (await getDb()).collection<Feedback>("feedback");
+    const timestamp = now();
+    try {
+      await collection.updateOne({ id }, { $setOnInsert: { id, author_id: user.id, author_name: user.display_name, category, message: body, status: "new", created_at: timestamp, updated_at: timestamp } }, { upsert: true });
+    } catch (error) {
+      if (!(error && typeof error === "object" && "code" in error && error.code === 11000)) throw error;
+    }
+    const saved = await collection.findOne({ id });
+    if (!saved || saved.author_id !== user.id || saved.category !== category || saved.message !== body) return message(res, 409, "This feedback ID already belongs to another submission.");
+    return res.json({ feedback: { id: saved.id, status: saved.status, created_at: saved.created_at } });
+  } catch (error) { return next(error); }
+});
+
+router.get("/api/admin/feedback", requireAdmin, async (req, res, next) => {
+  try {
+    const status = req.query.status === undefined ? "all" : req.query.status;
+    const page = req.query.page === undefined ? 1 : Number(req.query.page);
+    if (!["all", "new", "in_review", "resolved"].includes(status as string) || !Number.isSafeInteger(page) || page < 1 || page > 100000) return message(res, 400, "Choose a valid feedback status and page.");
+    const collection = (await getDb()).collection<Feedback>("feedback");
+    const filter = status === "all" ? {} : { status: status as FeedbackStatus };
+    const pageSize = 20;
+    const [total, feedback] = await Promise.all([collection.countDocuments(filter), collection.find(filter, { projection: { _id: 0 } }).sort({ created_at: -1, id: -1 }).skip((page - 1) * pageSize).limit(pageSize).toArray()]);
+    return res.json({ feedback, total, page, pageSize });
+  } catch (error) { return next(error); }
+});
+
+router.patch("/api/admin/feedback/:id", requireAdmin, async (req, res, next) => {
+  try {
+    if (!validId(req.params.id) || !["new", "in_review", "resolved"].includes(req.body.status)) return message(res, 400, "Choose a valid feedback status.");
+    const updated = await (await getDb()).collection<Feedback>("feedback").findOneAndUpdate({ id: req.params.id }, { $set: { status: req.body.status as FeedbackStatus, updated_at: now() } }, { returnDocument: "after", projection: { _id: 0 } });
+    if (!updated) return message(res, 404, "Feedback unavailable.");
+    return res.json({ feedback: updated });
+  } catch (error) { return next(error); }
 });
 
 router.get("/api/notifications/age/read", async (_req, res, next) => {

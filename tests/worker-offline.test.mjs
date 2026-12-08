@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "fake-indexeddb/auto";
-import { prepareWorker, prepareWorkerWorkspace, readWorkerContents, queueWorkerChild, queueWorkerDelete, queueWorkerHousehold, effectiveHouseholds, syncWorkerChanges, closeWorkerAccess } from "../public/worker-offline-store.js";
+import { prepareWorker, prepareWorkerWorkspace, readWorkerContents, queueWorkerChild, queueWorkerDelete, queueWorkerHousehold, queueWorkerFeedback, effectiveHouseholds, syncWorkerChanges, syncWorkerFeedback, closeWorkerAccess } from "../public/worker-offline-store.js";
 
 const values = new Map();
 Object.defineProperty(globalThis, "localStorage", { value: { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) }, configurable: true });
@@ -17,7 +17,7 @@ const snapshot = (id) => ({ user: { id, username: id, display_name: "Worker" }, 
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
 
 test("automatic worker storage and reconnect sync preserve records", async (t) => {
-  await t.test("one online visit prepares three separate registries and keeps pending changes", async () => {
+  await t.test("one online visit prepares registries and feedback storage without losing pending changes", async () => {
     const initial = snapshot("all-pages");
     globalThis.fetch = async (url) => {
       if (url.endsWith("auth/me")) return json({ user: { ...initial.user, role: "bhw", must_change_password: 0 } });
@@ -32,10 +32,60 @@ test("automatic worker storage and reconnect sync preserve records", async (t) =
     assert.equal((await readWorkerContents()).snapshot.children[0].id, "vitamin-only");
     assert.equal((await readWorkerContents("timbang")).snapshot.children[0].id, "timbang-only");
     assert.equal((await readWorkerContents("households")).snapshot.children.length, 0);
+    assert.equal((await readWorkerContents("feedback")).pending.length, 0);
     await queueWorkerChild(child, "pending-growth", undefined, "timbang");
     await prepareWorkerWorkspace("all-pages");
     assert.equal((await readWorkerContents("timbang")).pending[0].id, "pending-growth");
     assert.equal((await readWorkerContents()).pending.length, 0);
+  });
+  await t.test("feedback stays encrypted and queued until the same worker reconnects", async () => {
+    const initial = snapshot("feedback-worker");
+    await prepareWorker(initial, undefined, "feedback");
+    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+    await queueWorkerFeedback({ id: "feedback-stable", category: "bug", message: "The offline screen is hard to read." });
+    assert.equal((await readWorkerContents("feedback")).pending.length, 1);
+    const feedbackDb = await new Promise((resolve) => { const request = indexedDB.open("bhw-worker-offline", 1); request.onsuccess = () => resolve(request.result); });
+    const encryptedRecord = await new Promise((resolve) => { const request = feedbackDb.transaction("accounts", "readonly").objectStore("accounts").get("feedback-worker:feedback"); request.onsuccess = () => resolve(request.result); });
+    assert.equal(encryptedRecord.key.extractable, false);
+    assert.ok(!new TextDecoder().decode(encryptedRecord.ciphertext).includes("offline screen"));
+    feedbackDb.close();
+    await prepareWorker(initial, undefined, "feedback");
+    assert.equal((await readWorkerContents("feedback")).pending[0].id, "feedback-stable");
+    closeWorkerAccess();
+    assert.equal(await readWorkerContents("feedback"), null);
+    await prepareWorker(snapshot("different-worker"), undefined, "feedback");
+    assert.equal((await readWorkerContents("feedback")).pending.length, 0);
+    await prepareWorker(initial, undefined, "feedback");
+    Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
+    let attempts = 0;
+    let dropResponse = true;
+    const received = [];
+    globalThis.fetch = async (url, init = {}) => {
+      if (url.endsWith("auth/me")) return json({ user: { id: attempts === 0 ? "different-worker" : "feedback-worker", role: "bhw" } });
+      if (url.endsWith("feedback") && init.method === "POST") {
+        const id = JSON.parse(init.body).id;
+        received.push(id);
+        assert.equal(id, "feedback-stable");
+        if (dropResponse) { dropResponse = false; throw new TypeError("Connection lost after save"); }
+        return json({ feedback: { id } });
+      }
+      throw new Error("Unexpected request");
+    };
+    await assert.rejects(syncWorkerFeedback(), /same worker account/);
+    assert.equal((await readWorkerContents("feedback")).pending.length, 1);
+    attempts = 1;
+    await assert.rejects(syncWorkerFeedback(), /Connection lost after save/);
+    assert.equal((await readWorkerContents("feedback")).pending.length, 1);
+    await syncWorkerFeedback();
+    assert.equal((await readWorkerContents("feedback")).pending.length, 0);
+    assert.deepEqual(received, ["feedback-stable", "feedback-stable"]);
+  });
+  await t.test("an older offline worker copy can start a feedback queue without reconnecting", async () => {
+    await prepareWorker(snapshot("existing-offline-worker"));
+    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+    await queueWorkerFeedback({ id: "older-copy-feedback", category: "suggestion", message: "Please make this field easier to find." });
+    assert.equal((await readWorkerContents("feedback")).pending[0].id, "older-copy-feedback");
+    Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
   });
   await t.test("workspace preparation refuses admins and cannot reopen a signed-out worker", async () => {
     closeWorkerAccess();

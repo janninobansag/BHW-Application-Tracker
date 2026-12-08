@@ -37,6 +37,9 @@ export async function getDb(): Promise<Db> {
     database.collection("security_limits").createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
     database.collection("notification_reads").createIndex({ user_id: 1, notice_id: 1 }, { unique: true }),
     database.collection("notification_reads").createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
+    database.collection("feedback").createIndex({ id: 1 }, { unique: true }),
+    database.collection("feedback").createIndex({ created_at: -1, id: -1 }),
+    database.collection("feedback").createIndex({ status: 1, created_at: -1 }),
   ]);
   return database;
 }
