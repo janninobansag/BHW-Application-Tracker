@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, FileDown } from "lucide-react";
 import type { Barangay, HouseholdProfile, Purok, Sitio } from "@/Data/entities";
 import { buildHouseholdSummary, summarySectionGroups } from "@/public/household-summary.js";
@@ -16,8 +16,10 @@ export function HouseholdSummary({ profiles, barangays, puroks, sitios, workerNa
   const [year, setYear] = useState("");
   const [quarter, setQuarter] = useState("");
   const [showZeros, setShowZeros] = useState(false);
+  const [today, setToday] = useState(todayInManila);
+  useEffect(() => { const timer = window.setInterval(() => setToday(todayInManila()), 60_000); return () => window.clearInterval(timer); }, []);
   const years = useMemo(() => [...new Set(profiles.flatMap((profile) => profile.visits.filter(Boolean).map((date) => date.slice(0, 4))))].sort().reverse(), [profiles]);
-  const summary = useMemo(() => buildHouseholdSummary(profiles, { barangayId, purokId, sitioId, year, quarter, today: todayInManila() }), [profiles, barangayId, purokId, sitioId, year, quarter]);
+  const summary = useMemo(() => buildHouseholdSummary(profiles, { barangayId, purokId, sitioId, year, quarter, today }), [profiles, barangayId, purokId, sitioId, year, quarter, today]);
   const location = [barangays.find((item) => item.id === barangayId)?.name, puroks.find((item) => item.id === purokId)?.name, sitios.find((item) => item.id === sitioId)?.name].filter(Boolean).join(" / ") || "All assigned communities";
   const period = year ? `${year}${quarter ? ` · ${quarterNames[Number(quarter)]}` : " · All quarters"}` : "All recorded households";
   const exportHref = (format: "xlsx" | "pdf") => {
@@ -51,6 +53,6 @@ export function HouseholdSummary({ profiles, barangays, puroks, sitios, workerNa
         {sectionGroup.title === "Health and care" && <section className="household-summary-card household-summary-family" aria-label="18. Family planning"><div className="household-summary-card-heading"><h4>18. Family planning users</h4><span>Total {summary.familyPlanningTotal}</span></div><div className="household-summary-table-scroll" role="region" aria-label="Family planning by age group" tabIndex={0}><table><thead><tr><th scope="col">Method</th><th scope="col">10–14</th><th scope="col">15–19</th><th scope="col">20–49</th><th scope="col">Total</th></tr></thead><tbody>{summary.familyPlanning.map((row) => <tr className={row.value === 0 ? "household-summary-zero" : undefined} key={row.label}><th scope="row">{row.label}</th>{row.groups.map((value, index) => <td key={index}>{value}</td>)}<td>{row.value}</td></tr>)}</tbody></table></div>{summary.familyPlanningTotal === 0 && <p className="household-summary-empty">No counts recorded</p>}</section>}
       </div></section>)}
     </div>
-    <details className="household-summary-method"><summary>How these totals are counted</summary><p>Blank answers are not counted. Year and quarter filters include households with a matching visit date. With all quarters selected, classifications use each member’s latest recorded quarter. Some categories can overlap.</p><p>Smoking history, waist circumference, BMI, and cardiovascular risk level are unavailable because the household form does not collect those details.</p></details>
+    <details className="household-summary-method"><summary>How these totals are counted</summary><p>Blank answers are not counted. Year and quarter filters include households with a matching visit date. Age and WRA use today for the current quarter and the visit date for earlier quarters. With all years selected, age uses today and health classifications use the latest recorded quarter. Some categories can overlap.</p><p>Smoking history, waist circumference, BMI, and cardiovascular risk level are unavailable because the household form does not collect those details.</p></details>
   </section>;
 }
