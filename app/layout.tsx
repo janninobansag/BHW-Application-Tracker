@@ -6,6 +6,7 @@ import "../public/timbang-ui.css";
 import "../public/dashboard-ui.css";
 import "../public/page-skeleton.css";
 import "../public/household-ui.css";
+import "../public/feedback-ui.css";
 import { siteCopy } from "@/Resources/copy";
 import { PwaServiceWorker } from "@/Client/views/components/pwa-service-worker";
 

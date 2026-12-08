@@ -1,13 +1,15 @@
 import { workerRoute } from "/offline-routing.js";
-const CACHE_NAME = "bhw-pwa-shell-v36";
+const CACHE_NAME = "bhw-pwa-shell-v41";
 const APP_SHELL = [
   "/offline.html",
   "/offline.js",
   "/worker-offline-store.js",
   "/offline-routing.js",
   "/offline-workspace.js",
+  "/offline-feedback.js",
   "/offline-households.js",
   "/household-options.js",
+  "/household-classification.js",
   "/height-conversion.js",
   "/weight-conversion.js",
   "/numeric-field.js",
@@ -20,6 +22,7 @@ const APP_SHELL = [
   "/offline-ui.css",
   "/timbang-ui.css",
   "/household-ui.css",
+  "/feedback-ui.css",
   "/online-required.html",
   "/manifest.webmanifest",
   "/favicon-bhw.png",

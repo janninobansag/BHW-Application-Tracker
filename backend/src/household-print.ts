@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PrintScaling, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import type { HouseholdProfile } from "./household-profile.js";
+import { effectiveClassification, quarterClassificationDate, todayInManila } from "../../public/household-classification.js";
 
 const PAGE = { width: 1008, height: 612, margin: 24 };
 const black = rgb(0, 0, 0);
@@ -105,11 +106,11 @@ export async function makeHouseholdProfilePdf(profile: HouseholdProfile): Promis
   box(first, 408, 472, 144, 39, "NHTS HOUSEHOLD", profile.nhts, regular, bold);
   box(first, 552, 472, 120, 39, "INDIGENOUS / TRIBE", `${profile.indigenous}${profile.tribe ? ` - ${profile.tribe}` : ""}`, regular, bold);
   box(first, 672, 472, 312, 39, "HH HEAD PHILHEALTH REGISTERED / ID / CATEGORY", `${profile.headPhilhealth}  ${profile.headPhilhealthId}  ${profile.headPhilhealthCategory}`, regular, bold);
-  const reference = [...profile.visits].reverse().find(Boolean) || profile.dateEncoded || new Date().toISOString().slice(0, 10);
+  const reference = todayInManila();
   const firstWidths = [25, 159, 53, 27, 27, 36, 36, 65, 78, 29, 29, 29, 29, 38, 38, 43, 42, 45, 132];
   const firstRows = profile.members.map((member, index) => [
     `${index + 1}.`, fullName(member), member.relationship, member.sex, age(member.birthday, reference), member.heightCm, member.weightKg,
-    isoDate(member.birthday), member.birthPlace, ...member.classifications, member.religion, member.civilStatus,
+    isoDate(member.birthday), member.birthPlace, ...member.classifications.map((stored, quarter) => effectiveClassification(member, stored, quarterClassificationDate(profile.visits, quarter, reference))), member.religion, member.civilStatus,
     member.education, member.nipStatus, member.covidStatus, member.profileRemarks,
   ]);
   table(first, 425, firstWidths, ["NO.", "HOUSEHOLD MEMBER", "RELATION", "SEX", "AGE", "HT cm", "WT kg", "BIRTHDAY", "BIRTH PLACE", "Q1", "Q2", "Q3", "Q4", "RELIGION", "CIVIL", "EDUCATION", "NIP", "COVID", "REMARKS"], firstRows, regular, bold, 28);
