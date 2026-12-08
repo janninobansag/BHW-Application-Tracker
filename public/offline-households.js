@@ -3,6 +3,7 @@ import { classificationOptions, civilStatusOptions, covidOptions, educationOptio
 import { ageLabel, automaticClassificationCodes, effectiveClassification, quarterClassificationDate } from "/household-classification.js";
 import { cmToFeetInches, feetInchesToCm } from "/height-conversion.js";
 import { isAllowedNumericInput } from "/numeric-field.js";
+import { kgToLbs, lbsToKg } from "/weight-conversion.js";
 import { buildHouseholdSummary, summarySectionGroups } from "/household-summary.js";
 
 const node = (tag, className = "", text = "") => { const item = document.createElement(tag); item.className = className; item.textContent = text; return item; };
@@ -45,6 +46,23 @@ function heightField(host, member) {
   unit.addEventListener("change", () => { if (unit.value === "feet") { const current = cmToFeetInches(member.heightCm); feet.value = current.feet; inches.value = current.inches; feet.dataset.previousValue = feet.value; inches.dataset.previousValue = inches.value; converted.textContent = member.heightCm ? `Saved as ${member.heightCm} cm` : "Enter feet and inches to convert to cm."; } else { cm.value = member.heightCm; cm.dataset.previousValue = cm.value; } cmHost.hidden = unit.value !== "cm"; feetHost.hidden = converted.hidden = unit.value !== "feet"; });
   feetHost.hidden = converted.hidden = true;
   wrap.append(cmHost, feetHost, converted); host.append(wrap);
+}
+
+function weightField(host, member) {
+  const wrap = node("div", "household-field household-measurement-field");
+  const unit = field(wrap, "Weight unit", "kg", () => {}, [["kg", "Kilograms (kg)"], ["lbs", "Pounds (lbs)"]]);
+  const kgHost = node("div", "household-measurement-value");
+  const lbsHost = node("div", "household-measurement-value");
+  const kg = field(kgHost, "Weight (kg)", member.weightKg, (value) => { member.weightKg = value; }, null, { inputMode: "decimal", maxValue: 300.001 });
+  const lbs = field(lbsHost, "Weight (lbs)", kgToLbs(member.weightKg), (value) => { member.weightKg = lbsToKg(value) || (value && Number(value) === 0 ? "0" : ""); }, null, { inputMode: "decimal", maxValue: 661.39 });
+  const updateUnit = () => {
+    kg.value = member.weightKg || ""; kg.dataset.previousValue = kg.value;
+    lbs.value = kgToLbs(member.weightKg); lbs.dataset.previousValue = lbs.value;
+    kgHost.hidden = unit.value !== "kg"; lbsHost.hidden = unit.value !== "lbs";
+  };
+  unit.addEventListener("change", updateUnit);
+  lbsHost.hidden = true;
+  wrap.append(kgHost, lbsHost); host.append(wrap);
 }
 
 function dateField(host, label, value, change, required = false, showAge = false) {
@@ -190,7 +208,7 @@ export function renderOfflineHouseholds(root, contents, route, onSaved) {
       for (const [key, label, required] of [["surname", "Surname", true], ["firstName", "First name", true], ["middleName", "Middle name", false]]) field(body, label, member[key], (value) => { member[key] = value; }, null, { required, maxLength: 100 });
       relationshipField(body, "Relationship to head", member.relationship, (value) => { member.relationship = value; }, true); field(body, "Sex", member.sex, (value) => { member.sex = value; refreshMember(); }, [["M", "Male"], ["F", "Female"]]); const refreshAge = dateField(body, "Birthday", member.birthday, (value) => { member.birthday = value; refreshMember(); }, true, true); memberRefreshes.push(refreshAge); ageRefreshes.add(refreshAge);
       heightField(body, member);
-      for (const [key, label] of [["weightKg", "Weight (kg)"], ["birthPlace", "Birth place"]]) field(body, label, member[key], (value) => { member[key] = value; });
+      weightField(body, member); field(body, "Birth place", member.birthPlace, (value) => { member.birthPlace = value; });
       quarters.forEach((label, place) => { const refresh = classificationField(body, `${label} classification`, member, place, profile.visits); memberRefreshes.push(refresh); classificationRefreshes.set(place, [...(classificationRefreshes.get(place) || []), refresh]); });
       religionField(body, member.religion, (value) => { member.religion = value; });
       for (const [key, label, choices] of [["civilStatus", "Civil status", civilStatusOptions], ["education", "Education", educationOptions], ["nipStatus", "NIP vaccination", nipOptions], ["covidStatus", "COVID vaccination", covidOptions], ["profileRemarks", "Remarks", null]]) field(body, label, member[key], (value) => { member[key] = value; }, choices);

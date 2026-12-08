@@ -10,6 +10,7 @@ const APP_SHELL = [
   "/household-options.js",
   "/household-classification.js",
   "/height-conversion.js",
+  "/weight-conversion.js",
   "/numeric-field.js",
   "/household-summary.js",
   "/child-name.js",

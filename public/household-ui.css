@@ -64,6 +64,13 @@
 .household-height-field > select { margin-bottom: 3px; }
 .household-height-field [hidden] { display: none; }
 .household-fieldset-note { margin: 0 0 14px; }
+.household-measurement-field > label:first-child, .household-height-field > label:first-child { color: #29463f; font-size: .82rem; font-weight: 650; }
+.household-measurement-field > select, .household-height-field > select { margin-bottom: 3px; }
+.household-measurement-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.household-measurement-part { display: grid; align-content: start; gap: 7px; }
+.household-measurement-part label { display: grid; gap: 7px; color: #29463f; font-size: .78rem; font-weight: 600; }
+.household-measurement-field > .household-measurement-value { display: grid; gap: 7px; color: #29463f; font-size: .82rem; font-weight: 650; }
+.household-height-field [hidden], .household-measurement-field [hidden] { display: none !important; }
 .household-date { display: flex; gap: 7px; }
 .household-birthday-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; min-width: 0; }
 .household-age { color: #285f51; font-size: .78rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
