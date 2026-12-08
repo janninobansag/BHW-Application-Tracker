@@ -65,6 +65,9 @@
 .household-height-field [hidden] { display: none; }
 .household-fieldset-note { margin: 0 0 14px; }
 .household-date { display: flex; gap: 7px; }
+.household-birthday-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; min-width: 0; }
+.household-age { color: #285f51; font-size: .78rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.household-age:empty { display: none; }
 .household-date input[type="text"] { flex: 1; }
 .household-date input[type="date"] { flex: none; width: 48px; padding: 6px; color: transparent; cursor: pointer; }
 .household-date input[type="date"]::-webkit-datetime-edit { display: none; }

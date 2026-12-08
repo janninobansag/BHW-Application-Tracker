@@ -1,4 +1,5 @@
 import { classificationOptions, civilStatusOptions, covidOptions, educationOptions, familyPlanningOptions, incomeOptions, membershipOptions, nipOptions, nutritionOptions, religionOptions } from "./household-options.js";
+import { effectiveClassification, quarterClassificationDate } from "./household-classification.js";
 
 export const summarySectionGroups = [
   { title: "Households and living conditions", indices: [0, 1, 5, 6, 16, 17, 18] },
@@ -18,10 +19,20 @@ const monthsAt = (birthday, asOf) => {
 
 export function buildHouseholdSummary(profiles, { barangayId = "", purokId = "", sitioId = "", year = "", quarter = "", today = new Date().toISOString().slice(0, 10) } = {}) {
   const selected = profiles.filter((item) => (!barangayId || item.barangayId === barangayId) && (!purokId || item.purokId === purokId) && (!sitioId || item.sitioId === sitioId) && (!year || item.visits.some((date, index) => date?.startsWith(`${year}-`) && (quarter === "" || index === Number(quarter)))));
-  const asOf = year ? quarter === "" ? `${year}-12-31` : `${year}-${["03-31", "06-30", "09-30", "12-31"][Number(quarter)]}` : today;
-  const members = selected.flatMap((item) => item.members);
-  const age = (member) => monthsAt(member.birthday, asOf);
-  const currentClassification = (member) => quarter === "" ? member.classifications.slice().reverse().find(Boolean) || "" : member.classifications[Number(quarter)] || "";
+  const periodEnd = year ? quarter === "" ? `${year}-12-31` : `${year}-${["03-31", "06-30", "09-30", "12-31"][Number(quarter)]}` : today;
+  const asOf = periodEnd > today ? today : periodEnd;
+  const members = selected.flatMap((item) => item.members.map((member) => ({ ...member, visits: item.visits })));
+  const classificationIndex = (member) => quarter !== "" ? Number(quarter) : year ? member.visits.findLastIndex((date) => date?.startsWith(`${year}-`)) : member.classifications.findLastIndex(Boolean);
+  const referenceDate = (member) => {
+    const index = classificationIndex(member);
+    return index < 0 || !year && quarter === "" ? today : quarterClassificationDate(member.visits, index, today) || asOf;
+  };
+  const age = (member) => monthsAt(member.birthday, referenceDate(member));
+  const currentClassification = (member) => {
+    const index = classificationIndex(member);
+    const stored = index < 0 ? "" : member.classifications[index];
+    return effectiveClassification(member, stored, referenceDate(member));
+  };
   const hasClass = (member, code) => currentClassification(member).split(/\s+/).includes(code);
   const ageGroups = [
     ["0–11 months", (value) => value >= 0 && value < 12],
