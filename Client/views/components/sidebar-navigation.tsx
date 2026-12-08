@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardList, ContactRound, LayoutDashboard, Scale, UsersRound } from "lucide-react";
+import { ClipboardList, ContactRound, LayoutDashboard, MessageSquareText, Scale, UsersRound } from "lucide-react";
 
 export function SidebarNavigation({ isAdmin }: { isAdmin: boolean }) {
   const pathname = usePathname();
@@ -13,5 +13,6 @@ export function SidebarNavigation({ isAdmin }: { isAdmin: boolean }) {
     <Link href="/worker-portfolio" aria-current={pathname === "/worker-portfolio" ? "page" : undefined}><ContactRound aria-hidden="true" /><span>Household Profiling</span></Link>
     <Link href="/operation-timbang" aria-current={pathname === "/operation-timbang" ? "page" : undefined}><Scale aria-hidden="true" /><span>Operation Timbang</span></Link>
     {isAdmin && <Link href="/admin" aria-current={pathname === "/admin" ? "page" : undefined}><UsersRound aria-hidden="true" /><span>Administration</span></Link>}
+    {isAdmin && <Link href="/admin/feedback" aria-current={pathname === "/admin/feedback" ? "page" : undefined}><MessageSquareText aria-hidden="true" /><span>Feedback</span></Link>}
   </nav>;
 }

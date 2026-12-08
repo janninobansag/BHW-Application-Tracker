@@ -1,5 +1,6 @@
 import { activeWorkerId, readWorkerContents, effectiveWorkerRecords, prepareWorkerWorkspace, syncAllWorkerChanges } from "/worker-offline-store.js";
 import { renderOfflineHouseholds, renderOfflineHouseholdSummary } from "/offline-households.js";
+import { setupOfflineFeedback } from "/offline-feedback.js";
 
 const $ = (id) => document.getElementById(id);
 function element(tag, className = "", text = "") {
@@ -92,7 +93,7 @@ export async function mountOfflineWorkspace(route) {
   let copies;
   const userId=activeWorkerId();
   try {
-    copies=await Promise.all([readWorkerContents(),readWorkerContents("timbang"),readWorkerContents("households")]);
+    copies=await Promise.all([readWorkerContents(),readWorkerContents("timbang"),readWorkerContents("households"),readWorkerContents("feedback")]);
     if(!userId||activeWorkerId()!==userId||!copies.some(Boolean))throw new Error("Sign in as a worker while online once to save both registries on this device.");
   }catch(error){$("access-loading").hidden=true;$("access-content").hidden=false;$("access-message").textContent=error.message;$("access-message").hidden=false;return false;}
   const current=copies[route.program==="timbang"?1:0];const identity=copies.find(Boolean).snapshot.user;
@@ -104,6 +105,7 @@ export async function mountOfflineWorkspace(route) {
   document.querySelector(".page-heading").append(document.querySelector(".sync-status-row"));
   $("worker-name").textContent=identity.display_name;$("worker-avatar").textContent=identity.display_name.charAt(0).toUpperCase();$("account-name").textContent=identity.display_name;
   $("access-panel").hidden=true;$("workspace").hidden=false;
+  setupOfflineFeedback();
   if(route.view==="registry"&&current)return true;
   document.querySelector(".stats-grid").hidden=true;$("registry-grid").hidden=true;$("snapshot-date").hidden=true;$("conflicts").hidden=true;
   const root=element("div","worker-dashboard");document.querySelector("main.content").append(root);
@@ -126,7 +128,7 @@ export async function mountOfflineWorkspace(route) {
     busy=true;try{
       if(copies.some(copy=>!copy))await prepareWorkerWorkspace(userId,()=>activeWorkerId()===userId);
       await syncAllWorkerChanges();
-      copies=await Promise.all([readWorkerContents(),readWorkerContents("timbang"),readWorkerContents("households")]);
+      copies=await Promise.all([readWorkerContents(),readWorkerContents("timbang"),readWorkerContents("households"),readWorkerContents("feedback")]);
       if(activeWorkerId()!==userId)return;
       if(route.view==="registry"&&copies[route.program==="timbang"?1:0]){location.reload();return;}
       const key=`bhw-age-notifications:${userId}`;let ids=[];try{ids=JSON.parse(localStorage.getItem(key)||"[]");}catch{}

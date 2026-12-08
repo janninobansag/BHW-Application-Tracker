@@ -38,7 +38,7 @@ function exclusive(operation) {
   return navigator.locks.request("bhw-worker-offline", operation);
 }
 
-const storageId = (userId, program) => program === "timbang" || program === "households" ? `${userId}:${program}` : userId;
+const storageId = (userId, program) => ["timbang", "households", "feedback"].includes(program) ? `${userId}:${program}` : userId;
 
 async function read(userId, program = "deworming") {
   const record = await stored(storageId(userId, program));
@@ -91,6 +91,7 @@ export async function prepareWorkerWorkspace(expectedUserId, isCurrent = () => t
   await prepareWorker({ ...snapshot, children: children.children }, current);
   if (current()) await prepareWorker({ ...snapshot, children: timbang.children }, current, "timbang");
   if (current()) await prepareWorker({ ...snapshot, children: households.households }, current, "households");
+  if (current()) await prepareWorker({ ...snapshot, children: [] }, current, "feedback");
 }
 
 export function effectiveWorkerRecords(contents) {
@@ -123,10 +124,44 @@ export function effectiveHouseholds(contents) {
 }
 
 export async function syncAllWorkerChanges() {
-  const results = await Promise.allSettled([syncWorkerChanges(), syncWorkerChanges("timbang"), syncWorkerChanges("households")]);
+  const results = await Promise.allSettled([syncWorkerChanges(), syncWorkerChanges("timbang"), syncWorkerChanges("households"), syncWorkerFeedback()]);
   const failure = results.find((result) => result.status === "rejected");
   if (failure) throw failure.reason;
   return results.map((result) => result.value);
+}
+
+export async function queueWorkerFeedback(feedback) {
+  if (!feedback || !/^[a-zA-Z0-9_-]{1,160}$/.test(feedback.id) || !["bug", "suggestion", "other"].includes(feedback.category) || typeof feedback.message !== "string" || feedback.message.trim().length < 10 || feedback.message.trim().length > 2000) throw new Error("Complete the feedback category and message.");
+  if (!await readWorkerContents("feedback")) {
+    const existing = await readWorkerContents() || await readWorkerContents("timbang") || await readWorkerContents("households");
+    if (!existing) throw new Error("Sign in online once on this device before saving feedback offline.");
+    await prepareWorker({ ...existing.snapshot, children: [] }, () => Boolean(activeWorkerId()), "feedback");
+  }
+  return changeWorkerContents((contents) => {
+    if (!contents.pending.some((item) => item.id === feedback.id)) contents.pending.push({ id: feedback.id, category: feedback.category, message: feedback.message.trim(), queuedAt: new Date().toISOString() });
+  }, "feedback");
+}
+
+export async function syncWorkerFeedback() {
+  if (!navigator.onLine) return readWorkerContents("feedback");
+  return exclusive(async () => {
+    const userId = activeWorkerId();
+    const current = userId && await read(userId, "feedback");
+    if (!current?.contents.pending.length) return current?.contents || null;
+    const request = (path, init = {}) => fetch(`/api/backend/${path}`, { ...init, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(20000) });
+    const me = await request("auth/me");
+    const identity = await me.json().catch(() => ({}));
+    if (!me.ok || identity.user?.id !== userId || identity.user?.role !== "bhw") throw new Error("Sign in to the same worker account to send queued feedback.");
+    for (const item of [...current.contents.pending]) {
+      if (activeWorkerId() !== userId) throw new Error("The account changed. Feedback sync stopped.");
+      const response = await request("feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: item.id, category: item.category, message: item.message }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.message || "Feedback is still saved on this device. Try syncing again.");
+      current.contents.pending = current.contents.pending.filter((pending) => pending.id !== item.id);
+      await persist(current.record, current.contents);
+    }
+    return current.contents;
+  });
 }
 
 export async function changeWorkerContents(operation, program = "deworming") {
