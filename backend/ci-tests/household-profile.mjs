@@ -1,13 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument } from "pdf-lib";
+import { strFromU8, unzipSync } from "fflate";
 import { firstHouseholdValidationIssue, parseHouseholdProfile } from "../src/household-profile.ts";
 import { makeHouseholdProfilePdf } from "../src/household-print.ts";
+import { householdProfileReport } from "../src/household-profile-report.ts";
+import { makeHouseholdProfileWorkbook } from "../src/household-profile-workbook.ts";
 
 const sampleMember = () => ({
   id: "member-1", surname: "Sample", firstName: "Child", middleName: "A", relationship: "Head", sex: "F", birthday: "2020-02-29",
   heightCm: "120.5", weightKg: "24", birthPlace: "Minglanilla", classifications: ["AB", "AB", "AB", "AB"],
   religion: "", civilStatus: "", education: "", nipStatus: "", covidStatus: "", profileRemarks: "",
+  alcoholRemarks: "", smokingRemarks: "",
+  drinksAlcohol: false, smokes: false, occupation: "",
   philhealthId: "", membershipType: "", nutritionStatus: "", sexuallyActive: "na", lastMenstrualPeriod: "",
   familyPlanningMethod: "", cancer: "no", mentalHealth: "no", hypertension: "no", diabetes: "no", tbDots: "no", healthRemarks: "",
 });
@@ -46,4 +51,60 @@ test("household printout has two landscape long-bond pages", async () => {
   assert.equal(document.getPageCount(), 2);
   assert.equal(document.getTitle(), "Household Profile");
   for (const page of document.getPages()) assert.deepEqual(page.getSize(), { width: 1008, height: 612 });
+});
+
+test("household checkboxes and typed occupations validate older and newer records", () => {
+  const legacyMember = sampleMember();
+  for (const key of ["drinksAlcohol", "smokes", "occupation"]) delete legacyMember[key];
+  const legacy = parseHouseholdProfile({ ...sample(), members: [{ ...legacyMember, hasOccupation: true, smokingRemarks: "Former smoker" }] });
+  assert.equal(legacy.members[0].drinksAlcohol, false);
+  assert.equal(legacy.members[0].smokes, false);
+  assert.equal(legacy.members[0].occupation, "");
+  assert.equal(legacy.members[0].hasOccupation, true);
+  assert.equal(legacy.members[0].smokingRemarks, "Former smoker");
+  const input = { ...sample(), members: [{ ...legacyMember, drinksAlcohol: false, smokes: true, occupation: "  Day care teacher  " }] };
+  const parsed = parseHouseholdProfile(input);
+  assert.equal(parsed.members[0].drinksAlcohol, false);
+  assert.equal(parsed.members[0].smokes, true);
+  assert.equal(parsed.members[0].occupation, "Day care teacher");
+  assert.equal(parsed.members[0].hasOccupation, undefined);
+  assert.deepEqual(firstHouseholdValidationIssue({ ...input, members: [{ ...input.members[0], smokes: "true" }] }), {
+    path: "members.0.smokes", message: "Use a checked or unchecked value.",
+  });
+  assert.deepEqual(firstHouseholdValidationIssue({ ...input, members: [{ ...input.members[0], occupation: "x".repeat(81) }] }), {
+    path: "members.0.occupation", message: "Enter up to 80 characters.",
+  });
+});
+
+test("household exports show typed occupation and omit the Other Remarks column", async () => {
+  const profile = {
+    ...sample(),
+    members: [
+      { ...sampleMember(), smokes: true, occupation: "=1+1 & sample", profileRemarks: "Private sample note" },
+      { ...sampleMember(), id: "member-2", drinksAlcohol: true, hasOccupation: true },
+    ],
+  };
+  const [page, otherPage] = householdProfileReport(profile);
+  assert.equal(page.remarksHeader, "REMARKS");
+  assert.deepEqual(page.columns.slice(-2).map(([label]) => label), ["Alcohol", "Smoking"]);
+  assert.deepEqual(page.rows[0].slice(-2), [false, true]);
+  assert.deepEqual(page.rows[1].slice(-2), [true, false]);
+  assert.equal(otherPage.rows[0].at(-1), "=1+1 & sample");
+  assert.equal(otherPage.rows[1].at(-1), "");
+  assert.equal(otherPage.columns.at(-1)[0], "OCCUPATION");
+  for (const report of [page, otherPage]) assert.equal(report.columns.reduce((sum, [, width]) => sum + width, 0), 960);
+  const workbook = unzipSync(makeHouseholdProfileWorkbook(profile));
+  const first = strFromU8(workbook["xl/worksheets/sheet1.xml"]);
+  const second = strFromU8(workbook["xl/worksheets/sheet2.xml"]);
+  assert.match(first, /<mergeCell ref="S11:T11"\/>/);
+  assert.match(first, /r="S12"[^>]*><is><t[^>]*>Alcohol</);
+  assert.match(first, /r="T12"[^>]*><is><t[^>]*>Smoking</);
+  assert.match(first, /<c r="S13" s="6"\/>/);
+  assert.match(first, /r="T13" t="inlineStr"[^>]*><is><t[^>]*>✓</);
+  assert.match(first, /r="S14" t="inlineStr"[^>]*><is><t[^>]*>✓</);
+  assert.match(first, /<c r="T14" s="6"\/>/);
+  assert.match(second, /r="O10" t="inlineStr"[^>]*><is><t[^>]*>=1\+1 &amp; sample</);
+  assert.match(second, /<c r="O11" s="6"\/>/);
+  assert.doesNotMatch(second, /OTHER REMARKS|Private sample note/);
+  assert.equal((await PDFDocument.load(await makeHouseholdProfilePdf(profile))).getPageCount(), 2);
 });

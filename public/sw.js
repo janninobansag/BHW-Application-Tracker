@@ -1,5 +1,5 @@
 import { workerRoute } from "/offline-routing.js";
-const CACHE_NAME = "bhw-pwa-shell-v41";
+const CACHE_NAME = "bhw-pwa-shell-v45";
 const APP_SHELL = [
   "/offline.html",
   "/offline.js",

@@ -37,8 +37,8 @@ export function CoverageManager({ barangays, puroks, sitios }: { barangays: Bara
   const startAdd = (entryKind: Kind) => setEditor({ ...location(entryKind), mode: "add" });
   const confirmDelete = (target: Location) => { setOpen(false); setDeleting(target); };
 
-  return <section className="panel coverage-panel">
-    <div className="coverage-title"><p className="eyebrow">Coverage setup</p><h2>Community locations</h2><p className="muted">Manage Barangays and the Puroks and Sitios within them.</p></div>
+  return <section className="panel coverage-panel" id="community-locations" aria-labelledby="community-locations-heading">
+    <div className="coverage-title"><p className="eyebrow">Coverage setup</p><h2 id="community-locations-heading">Community locations</h2><p className="muted">Manage Barangays and the Puroks and Sitios within them.</p></div>
     <div className="coverage-overview" aria-label="Coverage totals"><div><strong>{barangays.length}</strong><span>Barangays</span></div><div><strong>{puroks.length}</strong><span>Puroks</span></div><div><strong>{sitios.length}</strong><span>Sitios</span></div></div>
     <Dialog open={open} onOpenChange={(value) => { setOpen(value); if (!value) setEditor(null); }}>
       <DialogTrigger asChild><button className="secondary-button coverage-manage-button" type="button" onClick={() => setEditor(null)}><MapPin aria-hidden="true" />Manage coverage</button></DialogTrigger>
