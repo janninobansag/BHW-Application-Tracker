@@ -38,3 +38,20 @@ export function summarizeAdminDashboard({ users, barangays, puroks, children, ti
     coverage,
   };
 }
+
+export function getAdminAttentionItems(
+  summary: ReturnType<typeof summarizeAdminDashboard> | null,
+  newFeedbackCount: number | null,
+) {
+  const items: { label: string; count: number | null; href: string }[] = [
+    { label: "New feedback", count: newFeedbackCount, href: "/admin/feedback?status=new&page=1" },
+  ];
+  if (summary) {
+    items.push(
+      { label: "Workers without a Purok", count: summary.unassignedWorkers, href: "/admin?status=unassigned" },
+      { label: "Puroks without an active worker", count: summary.uncoveredPuroks, href: "/admin#community-locations" },
+      { label: "Incomplete Timbang measurements", count: summary.incompleteMeasurements, href: "/operation-timbang" },
+    );
+  }
+  return items.filter((item) => item.count !== 0);
+}

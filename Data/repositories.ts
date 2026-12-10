@@ -34,6 +34,12 @@ export async function listManagedUsers(): Promise<ManagedUser[]> {
   return (await backendJson<{ users: ManagedUser[] }>("/admin/users")).users;
 }
 
+export async function getNewFeedbackCount(): Promise<number> {
+  const { total } = await backendJson<{ total: number }>("/admin/feedback?status=new&page=1");
+  if (!Number.isSafeInteger(total) || total < 0) throw new Error("Invalid feedback count");
+  return total;
+}
+
 export async function getWorkerRecords(id: string, program: "all" | "deworming" | "timbang", page: number): Promise<WorkerRecords | null> {
   const params = new URLSearchParams({ program, page: String(page) });
   const response = await backendRequest(`/admin/users/${encodeURIComponent(id)}/records?${params}`);
