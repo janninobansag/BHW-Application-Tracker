@@ -6,6 +6,8 @@ export type HouseholdMember = {
   classifications: [string, string, string, string];
   religion: string; civilStatus: string; education: string;
   nipStatus: string; covidStatus: string; profileRemarks: string;
+  alcoholRemarks?: string; smokingRemarks?: string;
+  drinksAlcohol?: boolean; smokes?: boolean; occupation?: string; hasOccupation?: boolean;
   philhealthId: string; membershipType: string; nutritionStatus: string;
   sexuallyActive: string; lastMenstrualPeriod: string; familyPlanningMethod: string;
   cancer: string; mentalHealth: string; hypertension: string; diabetes: string; tbDots: string;
@@ -55,7 +57,7 @@ const memberFields = {
   id: 160, surname: 100, firstName: 100, middleName: 100, relationship: 60,
   heightCm: 8, weightKg: 8, birthPlace: 120, religion: 80,
   civilStatus: 40, education: 60, nipStatus: 60, covidStatus: 40,
-  profileRemarks: 240, philhealthId: 60, membershipType: 60,
+  profileRemarks: 240, alcoholRemarks: 40, smokingRemarks: 40, occupation: 80, philhealthId: 60, membershipType: 60,
   nutritionStatus: 60, familyPlanningMethod: 100, healthRemarks: 240,
 } as const;
 const yesNo = ["", "yes", "no"] as const;
@@ -67,7 +69,7 @@ function parseMember(value: unknown, index: number, report?: ReportIssue): House
   if (!source) return invalid(report, prefix, "Enter this member's details.");
   const fields = Object.fromEntries(Object.entries(memberFields).map(([key, max]) => [key, text(source[key] ?? "", max)])) as Record<keyof typeof memberFields, string | null>;
   const badField = (Object.keys(fields) as (keyof typeof memberFields)[]).find((key) => fields[key] === null);
-  if (badField) return invalid(report, `${prefix}.${badField}`, "This entry is too long.");
+  if (badField) return invalid(report, `${prefix}.${badField}`, `Enter up to ${memberFields[badField]} characters.`);
   for (const key of ["surname", "firstName"] as const) if (!fields[key]) return invalid(report, `${prefix}.${key}`, "This field is required.");
   if (!fields.id) return invalid(report, prefix, "Enter this member's details.");
   const birthday = date(source.birthday);
@@ -90,7 +92,15 @@ function parseMember(value: unknown, index: number, report?: ReportIssue): House
   if (sexuallyActive === null) return invalid(report, `${prefix}.sexuallyActive`, "Select a valid answer.");
   const invalidFlag = flags.find((key) => values[key] === null);
   if (invalidFlag) return invalid(report, `${prefix}.${invalidFlag}`, "Select a valid answer.");
-  return { ...fields, birthday, sex, classifications: classifications as HouseholdMember["classifications"], lastMenstrualPeriod, sexuallyActive, ...values } as HouseholdMember;
+  const checkboxes = ["drinksAlcohol", "smokes", "hasOccupation"] as const;
+  const invalidCheckbox = checkboxes.find((key) => source[key] !== undefined && typeof source[key] !== "boolean");
+  if (invalidCheckbox) return invalid(report, `${prefix}.${invalidCheckbox}`, "Use a checked or unchecked value.");
+  return {
+    ...fields, birthday, sex, classifications: classifications as HouseholdMember["classifications"], lastMenstrualPeriod, sexuallyActive, ...values,
+    drinksAlcohol: source.drinksAlcohol === true, smokes: source.smokes === true,
+    // Keep the old checkbox value on existing records without treating it as a job title.
+    ...(typeof source.hasOccupation === "boolean" ? { hasOccupation: source.hasOccupation } : {}),
+  } as HouseholdMember;
 }
 
 export function parseHouseholdProfile(value: unknown, report?: ReportIssue): HouseholdInput | null {

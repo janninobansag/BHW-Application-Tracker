@@ -7,7 +7,7 @@ import { kgToLbs, lbsToKg } from "/weight-conversion.js";
 import { buildHouseholdSummary, summarySectionGroups } from "/household-summary.js";
 
 const node = (tag, className = "", text = "") => { const item = document.createElement(tag); item.className = className; item.textContent = text; return item; };
-const createMember = () => ({ id: crypto.randomUUID(), surname: "", firstName: "", middleName: "", relationship: "", sex: "M", birthday: "", heightCm: "", weightKg: "", birthPlace: "", classifications: ["", "", "", ""], religion: "", civilStatus: "", education: "", nipStatus: "", covidStatus: "", profileRemarks: "", philhealthId: "", membershipType: "", nutritionStatus: "", sexuallyActive: "", lastMenstrualPeriod: "", familyPlanningMethod: "", cancer: "", mentalHealth: "", hypertension: "", diabetes: "", tbDots: "", healthRemarks: "" });
+const createMember = () => ({ id: crypto.randomUUID(), surname: "", firstName: "", middleName: "", relationship: "", sex: "M", birthday: "", heightCm: "", weightKg: "", birthPlace: "", classifications: ["", "", "", ""], religion: "", civilStatus: "", education: "", nipStatus: "", covidStatus: "", profileRemarks: "", drinksAlcohol: false, smokes: false, occupation: "", philhealthId: "", membershipType: "", nutritionStatus: "", sexuallyActive: "", lastMenstrualPeriod: "", familyPlanningMethod: "", cancer: "", mentalHealth: "", hypertension: "", diabetes: "", tbDots: "", healthRemarks: "" });
 const createProfile = () => ({ barangayId: "", purokId: "", sitioId: "", householdNumber: "", respondent: { surname: "", firstName: "", middleName: "" }, respondentRelationship: "", visits: ["", "", "", ""], nhts: "", indigenous: "", tribe: "", headPhilhealth: "", headPhilhealthId: "", headPhilhealthCategory: "", income: "", renter: "", renterMonths: "", waterSource: "", waterSourceOther: "", toiletType: "", wasteMethod: "", blindDrainage: "", hazards: [], hazardOther: "", interviewedBy: "", reviewedBy: "", encodedBy: "", dateEncoded: "", members: [createMember()] });
 const yesNo = [["", "Select"], ["yes", "Yes"], ["no", "No"]];
 const yesNoNa = [...yesNo, ["na", "N/A"]];
@@ -211,7 +211,27 @@ export function renderOfflineHouseholds(root, contents, route, onSaved) {
       weightField(body, member); field(body, "Birth place", member.birthPlace, (value) => { member.birthPlace = value; });
       quarters.forEach((label, place) => { const refresh = classificationField(body, `${label} classification`, member, place, profile.visits); memberRefreshes.push(refresh); classificationRefreshes.set(place, [...(classificationRefreshes.get(place) || []), refresh]); });
       religionField(body, member.religion, (value) => { member.religion = value; });
-      for (const [key, label, choices] of [["civilStatus", "Civil status", civilStatusOptions], ["education", "Education", educationOptions], ["nipStatus", "NIP vaccination", nipOptions], ["covidStatus", "COVID vaccination", covidOptions], ["profileRemarks", "Remarks", null]]) field(body, label, member[key], (value) => { member[key] = value; }, choices);
+      for (const [key, label, choices] of [["civilStatus", "Civil status", civilStatusOptions], ["education", "Education", educationOptions], ["nipStatus", "NIP vaccination", nipOptions], ["covidStatus", "COVID vaccination", covidOptions]]) field(body, label, member[key], (value) => { member[key] = value; }, choices);
+      const remarks = section(body, "Remarks");
+      remarks.classList.add("household-member-remarks");
+      const remarkOptions = node("div", "household-remark-options");
+      remarks.append(remarkOptions);
+      for (const [key, label] of [["drinksAlcohol", "Alcohol"], ["smokes", "Smoking"]]) {
+        const option = node("label");
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = member[key] === true;
+        checkbox.addEventListener("change", () => { member[key] = checkbox.checked; });
+        option.append(checkbox, node("span", "", label));
+        remarkOptions.append(option);
+      }
+      field(remarks, "Occupation", member.occupation, (value) => { member.occupation = value; }, null, { maxLength: 80 });
+      if (member.alcoholRemarks || member.smokingRemarks) {
+        const previous = node("div", "household-previous-remarks");
+        if (member.alcoholRemarks) previous.append(node("p", "", `Previous alcohol note: ${member.alcoholRemarks}`));
+        if (member.smokingRemarks) previous.append(node("p", "", `Previous smoking note: ${member.smokingRemarks}`));
+        remarks.append(previous);
+      }
       if (profile.members.length > 1) detailNode.append(button("Remove member", () => { profile.members = profile.members.filter((item) => item.id !== member.id); buildMembers(); }, "household-remove"));
     } } buildMembers();
   let displayedDate = todayInManila();
@@ -248,7 +268,7 @@ export function renderOfflineHouseholdSummary(root, contents) {
   let showZeros = false;
   const zeroButton = button("Show zero counts", () => { showZeros = !showZeros; groups.classList.toggle("household-summary-show-zero", showZeros); zeroButton.textContent = showZeros ? "Hide zero counts" : "Show zero counts"; zeroButton.setAttribute("aria-pressed", String(showZeros)); });
   zeroButton.className = "secondary-button"; zeroButton.setAttribute("aria-pressed", "false"); viewOptions.append(node("p", "", "Category totals"), zeroButton);
-  const method = node("details", "household-summary-method"); method.append(node("summary", "", "How these totals are counted"), node("p", "", "Blank answers are not counted. Year and quarter filters include households with a matching visit date. Age and WRA use today for the current quarter and the visit date for earlier quarters. With all years selected, age uses today and health classifications use the latest recorded quarter. Some categories can overlap."), node("p", "", "Smoking history, waist circumference, BMI, and cardiovascular risk level are unavailable because the household form does not collect those details."));
+  const method = node("details", "household-summary-method"); method.append(node("summary", "", "How these totals are counted"), node("p", "", "Blank answers are not counted. Year and quarter filters include households with a matching visit date. Age and WRA use today for the current quarter and the visit date for earlier quarters. With all years selected, age uses today and health classifications use the latest recorded quarter. Some categories can overlap."), node("p", "", "Alcohol and smoking remarks are available on individual profiles. This summary does not tally them or report waist circumference, BMI, or cardiovascular risk."));
   panel.append(context, totals, viewOptions, groups, method); root.append(panel);
   function refreshLocations() {
     purok.replaceChildren(...[["", "All Puroks"], ...snapshot.puroks.filter((item) => item.barangay_id === barangay.value).map((item) => [item.id, item.name])].map(([key, caption]) => { const option = node("option", "", caption); option.value = key; return option; }));

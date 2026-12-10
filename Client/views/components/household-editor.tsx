@@ -16,7 +16,7 @@ import { firstHouseholdValidationIssue, type HouseholdValidationIssue } from "@/
 const blankMember = (): HouseholdMember => ({
   id: crypto.randomUUID(), surname: "", firstName: "", middleName: "", relationship: "", sex: "M", birthday: "",
   heightCm: "", weightKg: "", birthPlace: "", classifications: ["", "", "", ""],
-  religion: "", civilStatus: "", education: "", nipStatus: "", covidStatus: "", profileRemarks: "",
+  religion: "", civilStatus: "", education: "", nipStatus: "", covidStatus: "", profileRemarks: "", drinksAlcohol: false, smokes: false, occupation: "",
   philhealthId: "", membershipType: "", nutritionStatus: "", sexuallyActive: "", lastMenstrualPeriod: "",
   familyPlanningMethod: "", cancer: "", mentalHealth: "", hypertension: "", diabetes: "", tbDots: "", healthRemarks: "",
 });
@@ -41,7 +41,8 @@ const profileFieldNames: Record<string, string> = {
 };
 const memberFieldNames: Record<string, string> = {
   Surname: "surname", "First name": "firstName", "Middle name": "middleName", "Relationship to head": "relationship", "Specify relationship": "relationship", Sex: "sex", Birthday: "birthday", "Height (cm)": "heightCm", "Weight (kg)": "weightKg", "Birth place": "birthPlace",
-  Religion: "religion", "Specify religion": "religion", "Civil status": "civilStatus", Education: "education", "NIP vaccination": "nipStatus", "COVID vaccination": "covidStatus", Remarks: "profileRemarks",
+  Religion: "religion", "Specify religion": "religion", "Civil status": "civilStatus", Education: "education", "NIP vaccination": "nipStatus", "COVID vaccination": "covidStatus",
+  Alcohol: "drinksAlcohol", Smoking: "smokes", Occupation: "occupation",
   "PhilHealth ID": "philhealthId", "Membership type": "membershipType", "Nutrition status (0-59 months)": "nutritionStatus", "Sexually active": "sexuallyActive", "Last menstrual period": "lastMenstrualPeriod", "Family planning method": "familyPlanningMethod", Cancer: "cancer", "Mental health condition": "mentalHealth", Hypertension: "hypertension", Diabetes: "diabetes", "TB-DOTS": "tbDots", "Health remarks": "healthRemarks",
 };
 function fieldPath(label: string, memberIndex: number | null): string | null {
@@ -300,7 +301,18 @@ export function HouseholdEditor({ user, barangays, puroks, sitios, existing }: {
           <RelationshipField label="Relationship to head" value={member.relationship} onChange={(value) => updateMember(member.id, "relationship", value)} required attempted={attempted} /><SelectField label="Sex" value={member.sex} onChange={(value) => updateMember(member.id, "sex", value as "M" | "F")} options={[["M", "Male"], ["F", "Female"]]} /><DateField label="Birthday" value={member.birthday} onChange={(value) => updateMember(member.id, "birthday", value)} required attempted={attempted} ageAsOf={today} />
           <HeightField value={member.heightCm} onChange={(value) => updateMember(member.id, "heightCm", value)} /><WeightField value={member.weightKg} onChange={(value) => updateMember(member.id, "weightKg", value)} /><Field label="Birth place" value={member.birthPlace} onChange={(value) => updateMember(member.id, "birthPlace", value)} maxLength={120} />
           {quarters.map((quarter, position) => { const asOf = quarterClassificationDate(profile.visits, position, today); return <ClassificationField key={quarter} label={`${quarter} classification`} asOf={asOf} value={effectiveClassification(member, member.classifications[position], asOf)} onChange={(value) => updateMember(member.id, "classifications", member.classifications.map((entry, place) => place === position ? value : entry) as HouseholdMember["classifications"])} />; })}
-          <ReligionField value={member.religion} onChange={(value) => updateMember(member.id, "religion", value)} attempted={attempted} /><SelectField label="Civil status" value={member.civilStatus} onChange={(value) => updateMember(member.id, "civilStatus", value)} options={civilStatusOptions} /><SelectField label="Education" value={member.education} onChange={(value) => updateMember(member.id, "education", value)} options={educationOptions} /><SelectField label="NIP vaccination" value={member.nipStatus} onChange={(value) => updateMember(member.id, "nipStatus", value)} options={nipOptions} /><SelectField label="COVID vaccination" value={member.covidStatus} onChange={(value) => updateMember(member.id, "covidStatus", value)} options={covidOptions} /><Field label="Remarks" value={member.profileRemarks} onChange={(value) => updateMember(member.id, "profileRemarks", value)} maxLength={240} />
+          <ReligionField value={member.religion} onChange={(value) => updateMember(member.id, "religion", value)} attempted={attempted} /><SelectField label="Civil status" value={member.civilStatus} onChange={(value) => updateMember(member.id, "civilStatus", value)} options={civilStatusOptions} /><SelectField label="Education" value={member.education} onChange={(value) => updateMember(member.id, "education", value)} options={educationOptions} /><SelectField label="NIP vaccination" value={member.nipStatus} onChange={(value) => updateMember(member.id, "nipStatus", value)} options={nipOptions} /><SelectField label="COVID vaccination" value={member.covidStatus} onChange={(value) => updateMember(member.id, "covidStatus", value)} options={covidOptions} />
+          <fieldset className="household-section household-member-remarks"><legend>Remarks</legend>
+            <div className="household-remark-options">
+              <label><input type="checkbox" checked={member.drinksAlcohol === true} onChange={(event) => updateMember(member.id, "drinksAlcohol", event.target.checked)} /><span>Alcohol</span></label>
+              <label><input type="checkbox" checked={member.smokes === true} onChange={(event) => updateMember(member.id, "smokes", event.target.checked)} /><span>Smoking</span></label>
+            </div>
+            <Field label="Occupation" value={member.occupation ?? ""} onChange={(value) => updateMember(member.id, "occupation", value)} maxLength={80} />
+            {(member.alcoholRemarks || member.smokingRemarks) && <div className="household-previous-remarks">
+              {member.alcoholRemarks && <p>Previous alcohol note: {member.alcoholRemarks}</p>}
+              {member.smokingRemarks && <p>Previous smoking note: {member.smokingRemarks}</p>}
+            </div>}
+          </fieldset>
         </div>{profile.members.length > 1 && <button type="button" className="household-remove" onClick={() => update("members", profile.members.filter((item) => item.id !== member.id))}><Trash2 aria-hidden="true" />Remove member</button>}</div></details></MemberIndexContext.Provider>)}
         {profile.members.length < 10 && <button type="button" className="secondary-button household-add" onClick={() => update("members", [...profile.members, blankMember()])}><Plus aria-hidden="true" />Add member</button>}
       </fieldset>

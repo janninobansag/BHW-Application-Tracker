@@ -8,6 +8,7 @@ import { authRateLimit, browserRequestSecurity, responseSecurity, validId, valid
 import { parseMeasurements, type Measurements } from "./timbang.js";
 import { firstHouseholdValidationIssue, parseHouseholdProfile, type HouseholdProfile } from "./household-profile.js";
 import { makeHouseholdProfilePdf } from "./household-print.js";
+import { makeHouseholdProfileWorkbook } from "./household-profile-workbook.js";
 import { makeHouseholdSummaryPdf, makeHouseholdSummaryWorkbook } from "./household-summary-export.js";
 
 type User = { id: string; username: string; display_name: string; role: "admin" | "bhw"; password_hash?: string | null; is_active: number; must_change_password: number; created_at?: string; updated_at?: string };
@@ -436,7 +437,7 @@ router.get("/api/households/:id", async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-router.get("/api/households/:id/pdf", async (req, res, next) => {
+router.get(["/api/households/:id/pdf", "/api/households/:id/xlsx"], async (req, res, next) => {
   try {
     const user = res.locals.user as User;
     const db = await getDb();
@@ -447,9 +448,12 @@ router.get("/api/households/:id/pdf", async (req, res, next) => {
       db.collection<Purok>("puroks").findOne({ id: profile.purokId }),
       profile.sitioId ? db.collection<Sitio>("sitios").findOne({ id: profile.sitioId }) : null,
     ]);
-    const file = Buffer.from(await makeHouseholdProfilePdf({ ...profile, barangay_name: barangay?.name ?? "", purok_name: purok?.name ?? "", sitio_name: sitio?.name ?? "" }));
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", `attachment; filename="household-profile-${profile.id}.pdf"`);
+    const exportProfile = { ...profile, barangay_name: barangay?.name ?? "", purok_name: purok?.name ?? "", sitio_name: sitio?.name ?? "" };
+    const isExcel = /\/xlsx\/?$/i.test(req.path);
+    const file = Buffer.from(isExcel ? makeHouseholdProfileWorkbook(exportProfile) : await makeHouseholdProfilePdf(exportProfile));
+    res.setHeader("Content-Type", isExcel ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="household-profile-${profile.id}.${isExcel ? "xlsx" : "pdf"}"`);
+    res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Content-Length", String(file.length));
     return res.end(file);
   } catch (error) { return next(error); }
