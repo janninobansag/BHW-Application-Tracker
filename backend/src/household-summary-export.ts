@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import fontkit from "@pdf-lib/fontkit";
-import { zipSync } from "fflate";
+import { packageHouseholdWorkbook } from "./household-workbook.js";
 import { PDFDocument, PrintScaling, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { buildHouseholdSummary } from "../../public/household-summary.js";
 import type { HouseholdProfile } from "./household-profile.js";
@@ -18,7 +18,7 @@ const column = (index: number): string => index < 26 ? String.fromCharCode(65 + 
 
 function panels(summary: Summary, page: number): Panel[][] {
   return pageGroups[page].map((group) => group.map((index) => {
-    if (index === "social" || index === "risk") return { title: index === "social" ? "12. Personal/social history" : "13. Cardiovascular risk level", total: null, rows: [{ label: "Not collected in the household form", values: [] }] };
+    if (index === "social" || index === "risk") return { title: index === "social" ? "12. Personal/social history" : "13. Cardiovascular risk level", total: null, rows: [{ label: "Not reported in this summary", values: [] }] };
     return index === "family"
       ? { title: "18. Family planning users", total: summary.familyPlanningTotal, matrix: true, rows: summary.familyPlanning.map((item) => ({ label: item.label, values: [...item.groups, item.value] })) }
       : { title: summary.sections[index].title, total: summary.sections[index].total, rows: summary.sections[index].items.map((item) => ({ label: item.label, values: [item.value] })) };
@@ -88,7 +88,7 @@ export async function makeHouseholdSummaryPdf(profiles: HouseholdProfile[], head
     text(page, `Year: ${heading.year}     Quarter: ${heading.quarter}`, 500, 510, 400, bold, 8.4);
     const columns = panels(summary, pageIndex);
     columns.forEach((group, index) => { let top = 492; for (const panel of group) top = drawPanel(page, panel, 20 + index * 326, top, 316, regular, bold); });
-    text(page, "Tally only recorded answers. Some groups overlap. Personal/social history and cardiovascular risk are not collected.", 20, 29, 860, regular, 6.8);
+    text(page, "Tally only recorded answers. Some groups overlap. Personal/social history and cardiovascular risk are not tallied here.", 20, 29, 860, regular, 6.8);
     text(page, `${pageIndex + 1} of 2`, 925, 29, 60, regular, 7, "right");
   }
   return document.save();
@@ -142,7 +142,7 @@ export function makeHouseholdSummaryWorkbook(profiles: HouseholdProfile[], headi
       }
       lastRow = Math.max(lastRow, row);
     });
-    put(0, lastRow + 1, "Tally only recorded answers. Some groups overlap. Personal/social history and cardiovascular risk are not collected.", 8, 20);
+    put(0, lastRow + 1, "Tally only recorded answers. Some groups overlap. Personal/social history and cardiovascular risk are not tallied here.", 8, 20);
     areas.push(`&apos;Page ${pageIndex + 1}&apos;!$A$1:$T$${lastRow + 1}`);
     const rows = Array.from({ length: lastRow + 1 }, (_, index) => {
       const row = index + 1;
@@ -151,10 +151,5 @@ export function makeHouseholdSummaryWorkbook(profiles: HouseholdProfile[], headi
     }).join("");
     files[`xl/worksheets/sheet${pageIndex + 1}.xml`] = `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><cols>${Array.from({ length: 20 }, (_, index) => `<col min="${index + 1}" max="${index + 1}" width="${[6, 11, 11, 11, 11, 8, 2][index % 7]}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData><mergeCells count="${merges.length}">${merges.join("")}</mergeCells><printOptions horizontalCentered="1" gridLines="0"/><pageMargins left="0.22" right="0.22" top="0.3" bottom="0.3" header="0.1" footer="0.1"/><pageSetup paperSize="5" orientation="landscape" fitToWidth="1" fitToHeight="1" usePrinterDefaults="0"/></worksheet>`;
   }
-  files["[Content_Types].xml"] = `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`;
-  files["_rels/.rels"] = `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
-  files["xl/workbook.xml"] = `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Page 1" sheetId="1" r:id="rId1"/><sheet name="Page 2" sheetId="2" r:id="rId2"/></sheets><definedNames>${areas.map((area, index) => `<definedName name="_xlnm.Print_Area" localSheetId="${index}">${area}</definedName>`).join("")}</definedNames></workbook>`;
-  files["xl/_rels/workbook.xml.rels"] = `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
-  files["xl/styles.xml"] = `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="12"/><name val="Arial"/></font><font><b/><sz val="15"/><name val="Arial"/></font><font><b/><sz val="9"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs></styleSheet>`;
-  return zipSync(Object.fromEntries(Object.entries(files).map(([name, body]) => [name, new TextEncoder().encode(body)])), { level: 6 });
+  return packageHouseholdWorkbook(files, areas);
 }

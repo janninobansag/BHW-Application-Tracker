@@ -24,7 +24,7 @@ test("household summary exports use the same filtered counts and two legal lands
   assert.match(first, /1\. Households/);
   assert.match(first, /Tulay/);
   assert.match(first, /12\. Personal\/social history/);
-  assert.match(first, /Not collected in the household form/);
+  assert.match(first, /Not reported in this summary/);
   assert.match(first, /<c r="F8" s="5"><v>1<\/v><\/c>/);
   assert.match(second, /18\. Family planning users/);
   assert.match(second, /13\. Cardiovascular risk level/);
