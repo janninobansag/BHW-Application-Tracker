@@ -1,18 +1,62 @@
 import Link from "next/link";
 import { ArrowRight, ClipboardList, Scale } from "lucide-react";
 import type { Barangay, Child, ManagedUser, Purok, Sitio, TimbangRecord } from "@/Data/entities";
-import { summarizeAdminDashboard } from "@/Services/admin-dashboard";
+import { getAdminAttentionItems, summarizeAdminDashboard } from "@/Services/admin-dashboard";
 
-export function AdminDashboard({ users, barangays, puroks, sitios, childRecords, timbang }: {
-  users: ManagedUser[]; barangays: Barangay[]; puroks: Purok[]; sitios: Sitio[]; childRecords: Child[]; timbang: TimbangRecord[];
-}) {
-  const summary = summarizeAdminDashboard({ users, barangays, puroks, children: childRecords, timbang });
-  const attention = [
-    { label: "Workers without a Purok", detail: "Active accounts only", count: summary.unassignedWorkers, href: "/admin?status=unassigned" },
-    { label: "Puroks without an active worker", detail: "", count: summary.uncoveredPuroks, href: "/admin" },
-    { label: "Incomplete measurements", detail: "Operation Timbang", count: summary.incompleteMeasurements, href: "/operation-timbang" },
-  ].filter((item) => item.count > 0);
+type DashboardData = {
+  users: ManagedUser[];
+  barangays: Barangay[];
+  puroks: Purok[];
+  sitios: Sitio[];
+  childRecords: Child[];
+  timbang: TimbangRecord[];
+};
+
+const quickLinks = [
+  { label: "Administration", href: "/admin" },
+  { label: "Feedback", href: "/admin/feedback" },
+  { label: "Household Profiling", href: "/worker-portfolio" },
+];
+
+const coverageHref = "/admin#community-locations";
+
+export function AdminDashboard({ data, newFeedbackCount }: { data: DashboardData | null; newFeedbackCount: number | null }) {
+  const summary = data ? summarizeAdminDashboard({ ...data, children: data.childRecords }) : null;
+  const attention = getAdminAttentionItems(summary, newFeedbackCount);
+
   return <div className="admin-dashboard">
+    <div className="admin-dashboard-grid">
+      <section className="dashboard-section admin-attention-section" aria-labelledby="admin-attention-heading">
+        <header><h2 id="admin-attention-heading">Needs attention</h2></header>
+        {attention.length > 0 && <ul className="admin-attention-list">
+          {attention.map(({ label, count, href }) => <li key={href}>
+            <Link href={href}>
+              <span><strong>{label}</strong>{count === null && <small>Count unavailable</small>}</span>
+              {count !== null && <span className="admin-attention-count">{count.toLocaleString("en-PH")}</span>}
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </li>)}
+        </ul>}
+        {summary && attention.length === 0 && <div className="dashboard-section-empty"><p>Nothing needs attention.</p></div>}
+        {!summary && <div className="dashboard-section-empty admin-dashboard-retry">
+          <p>Worker, coverage, and registry data could not be loaded.</p>
+          <a href="/dashboard">Try again<ArrowRight aria-hidden="true" /></a>
+        </div>}
+      </section>
+      <nav className="dashboard-section" aria-labelledby="admin-quick-links-heading">
+        <header><h2 id="admin-quick-links-heading">Quick links</h2></header>
+        <ul className="admin-quick-links">
+          {quickLinks.map(({ label, href }) => <li key={href}><Link href={href}>{label}<ArrowRight aria-hidden="true" /></Link></li>)}
+        </ul>
+      </nav>
+    </div>
+    {data && summary && <AdminDashboardOverview data={data} summary={summary} />}
+  </div>;
+}
+
+function AdminDashboardOverview({ data, summary }: { data: DashboardData; summary: ReturnType<typeof summarizeAdminDashboard> }) {
+  const { users, barangays, puroks, sitios, childRecords, timbang } = data;
+  return <>
     <dl className="admin-dashboard-totals" aria-label="Team and coverage totals">
       <div><dt>Active workers</dt><dd>{summary.activeWorkers}</dd><small>{summary.inactiveWorkers ? `${summary.inactiveWorkers} inactive` : `${users.length} accounts`}</small></div>
       <div><dt>Barangays</dt><dd>{barangays.length}</dd></div>
@@ -28,27 +72,30 @@ export function AdminDashboard({ users, barangays, puroks, sitios, childRecords,
         <Link href={href} aria-label={`Open ${label}`}>Open registry<ArrowRight aria-hidden="true" /></Link>
       </div>)}
     </section>
-    <div className="admin-dashboard-grid">
-      <section className="dashboard-section admin-coverage-section" aria-labelledby="admin-coverage-heading">
-        <header><h2 id="admin-coverage-heading">Barangay coverage</h2><Link href="/admin" className="admin-dashboard-text-link">Manage coverage<ArrowRight aria-hidden="true" /></Link></header>
-        {summary.coverage.length ? <>
-          <div className="admin-coverage-table-wrap" role="region" aria-label="Records and active workers by barangay" tabIndex={0}>
-            <table className="admin-coverage-table"><caption className="sr-only">Registry records and active BHWs by barangay</caption>
-              <thead><tr><th scope="col">Barangay</th><th scope="col">Active BHWs</th><th scope="col">Vitamin A &amp; Deworming</th><th scope="col">Timbang</th></tr></thead>
-              <tbody>{summary.coverage.slice(0, 6).map((row) => <tr key={row.id}>
-                <th scope="row"><Link href={`/?barangay=${encodeURIComponent(row.id)}`}>{row.name}</Link><small>{row.puroks} {row.puroks === 1 ? "Purok" : "Puroks"}</small></th>
-                <td data-label="Active BHWs">{row.workers}</td><td data-label="Vitamin A & Deworming">{row.children}</td><td data-label="Timbang">{row.timbang}</td>
-              </tr>)}</tbody>
-            </table>
-          </div>
-          {summary.coverage.length > 6 && <footer><span className="admin-dashboard-table-note">Showing 6 of {summary.coverage.length} barangays.</span><Link href="/admin">View all coverage<ArrowRight aria-hidden="true" /></Link></footer>}
-        </> : <div className="dashboard-section-empty"><h3>No barangays added</h3><p>Add your Barangays, Puroks, and Sitios in Administration.</p><Link href="/admin">Set up coverage<ArrowRight aria-hidden="true" /></Link></div>}
-      </section>
-      <section className="dashboard-section admin-attention-section" aria-labelledby="admin-attention-heading">
-        <header><h2 id="admin-attention-heading">Needs attention</h2></header>
-        {attention.length ? <ul className="admin-attention-list">{attention.map((item) => <li key={item.label}><Link href={item.href}><span><strong>{item.label}</strong>{item.detail && <small>{item.detail}</small>}</span><span className="admin-attention-count">{item.count}</span><ArrowRight aria-hidden="true" /></Link></li>)}</ul> : <div className="dashboard-section-empty"><h3>No outstanding items</h3><p>There are no assignment or measurement gaps to review.</p></div>}
-        <footer><Link href="/admin">Manage worker accounts<ArrowRight aria-hidden="true" /></Link></footer>
-      </section>
-    </div>
-  </div>;
+    <section className="dashboard-section admin-coverage-section" aria-labelledby="admin-coverage-heading">
+      <header>
+        <h2 id="admin-coverage-heading">Barangay coverage</h2>
+        <Link href={coverageHref} className="admin-dashboard-text-link">Manage coverage<ArrowRight aria-hidden="true" /></Link>
+      </header>
+      {summary.coverage.length ? <>
+        <div className="admin-coverage-table-wrap" role="region" aria-label="Records and active workers by barangay" tabIndex={0}>
+          <table className="admin-coverage-table">
+            <caption className="sr-only">Registry records and active BHWs by barangay</caption>
+            <thead><tr><th scope="col">Barangay</th><th scope="col">Active BHWs</th><th scope="col">Vitamin A &amp; Deworming</th><th scope="col">Timbang</th></tr></thead>
+            <tbody>{summary.coverage.slice(0, 6).map((row) => <tr key={row.id}>
+              <th scope="row">
+                <Link href={`/?barangay=${encodeURIComponent(row.id)}`}>{row.name}</Link>
+                <small>{row.puroks} {row.puroks === 1 ? "Purok" : "Puroks"}</small>
+              </th>
+              <td>{row.workers}</td><td>{row.children}</td><td>{row.timbang}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        {summary.coverage.length > 6 && <footer>
+          <span className="admin-dashboard-table-note">Showing 6 of {summary.coverage.length} barangays.</span>
+          <Link href={coverageHref}>View all coverage<ArrowRight aria-hidden="true" /></Link>
+        </footer>}
+      </> : <div className="dashboard-section-empty"><p>Add your first Barangay in Administration.</p></div>}
+    </section>
+  </>;
 }
