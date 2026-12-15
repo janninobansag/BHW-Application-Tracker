@@ -6,6 +6,7 @@ import { firstHouseholdValidationIssue, parseHouseholdProfile } from "../src/hou
 import { makeHouseholdProfilePdf } from "../src/household-print.ts";
 import { householdProfileReport } from "../src/household-profile-report.ts";
 import { makeHouseholdProfileWorkbook } from "../src/household-profile-workbook.ts";
+import { isHouseholdPhoneInput, localHouseholdPhone } from "../../public/household-phone.js";
 
 const sampleMember = () => ({
   id: "member-1", surname: "Sample", firstName: "Child", middleName: "A", relationship: "Head", sex: "F", birthday: "2020-02-29",
@@ -42,6 +43,20 @@ test("household validation identifies the field and member that need correction"
   assert.equal(firstHouseholdValidationIssue({ ...sample(), renter: "no", renterMonths: "10 years" }), null);
   assert.equal(firstHouseholdValidationIssue({ ...sample(), renter: "no", renterMonths: "x".repeat(40), waterSourceOther: "x".repeat(120), hazardOther: "x".repeat(120) }), null);
   assert.deepEqual(firstHouseholdValidationIssue({ ...sample(), members: [{ ...sampleMember(), heightCm: "5 ft" }] }), { path: "members.0.heightCm", message: "Enter a number above 0 and up to 300, with at most two decimal places." });
+});
+
+test("household head phone is optional and preserves exactly eleven digits", () => {
+  const input = sample();
+  assert.equal(parseHouseholdProfile(input).headPhone, undefined);
+  assert.equal(parseHouseholdProfile({ ...input, headPhone: "" }).headPhone, "");
+  assert.equal(parseHouseholdProfile({ ...input, headPhone: "09123456789" }).headPhone, "09123456789");
+  assert.equal(isHouseholdPhoneInput("0912"), true);
+  assert.equal(isHouseholdPhoneInput("091234567890"), false);
+  assert.equal(isHouseholdPhoneInput("0912-345"), false);
+  assert.equal(localHouseholdPhone("+639123456789"), "09123456789");
+  for (const headPhone of ["   ", "0912345678", "091234567890", "+639123456789", "0912-345-6789", "0912345678a", 9123456789]) {
+    assert.equal(firstHouseholdValidationIssue({ ...input, headPhone }).path, "headPhone");
+  }
 });
 
 test("household printout has two landscape long-bond pages", async () => {

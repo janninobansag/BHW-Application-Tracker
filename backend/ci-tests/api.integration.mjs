@@ -161,13 +161,14 @@ test("authenticated worker CRUD, assignment access, and filtered Excel export", 
   assert.equal((await request("/api/households", { cookie: workerLogin.cookie })).status, 200);
   const outsideHousehold = await request("/api/households", { method: "POST", cookie: workerLogin.cookie, body: { ...householdInput, purokId: otherPurok.id } });
   assert.equal(outsideHousehold.status, 403, "households must stay within the worker's assigned Purok");
-  const createdHousehold = await request("/api/households", { method: "POST", cookie: workerLogin.cookie, body: householdInput });
+  const createdHousehold = await request("/api/households", { method: "POST", cookie: workerLogin.cookie, body: { ...householdInput, headPhone: "09123456789" } });
   assert.equal(createdHousehold.status, 200);
   const household = (await createdHousehold.json()).household;
   assert.equal(household.householdNumber, "Test Unit 1");
   const listedHouseholds = (await (await request("/api/households", { cookie: workerLogin.cookie })).json()).households;
   const listedHousehold = listedHouseholds.find((item) => item.id === household.id);
   assert.equal(listedHousehold?.sitio_name, "Springwoods");
+  assert.equal(listedHousehold?.headPhone, "09123456789");
   assert.equal(listedHousehold?.members[0].drinksAlcohol, false);
   assert.equal(listedHousehold?.members[0].smokes, true);
   assert.equal(listedHousehold?.members[0].occupation, "Store clerk");
@@ -189,8 +190,13 @@ test("authenticated worker CRUD, assignment access, and filtered Excel export", 
   const updatedHousehold = await request("/api/households", { method: "POST", cookie: workerLogin.cookie, body: { ...householdInput, id: household.id, householdNumber: "Test Unit 2", expectedUpdatedAt: household.updated_at } });
   assert.equal(updatedHousehold.status, 200);
   const changedHousehold = (await updatedHousehold.json()).household;
+  assert.equal(changedHousehold.headPhone, "09123456789", "a save from an older client preserves the phone number");
+  const clearedPhone = await request("/api/households", { method: "POST", cookie: workerLogin.cookie, body: { ...changedHousehold, headPhone: "", expectedUpdatedAt: changedHousehold.updated_at } });
+  assert.equal(clearedPhone.status, 200);
+  const clearedHousehold = (await clearedPhone.json()).household;
+  assert.equal(clearedHousehold.headPhone, "");
   assert.equal((await request(`/api/admin/sitios/${sitio.id}`, { method: "DELETE", cookie: admin.cookie, body: {} })).status, 409);
-  assert.equal((await request(`/api/households/${household.id}`, { method: "DELETE", cookie: workerLogin.cookie, body: { expectedUpdatedAt: changedHousehold.updated_at } })).status, 200);
+  assert.equal((await request(`/api/households/${household.id}`, { method: "DELETE", cookie: workerLogin.cookie, body: { expectedUpdatedAt: clearedHousehold.updated_at } })).status, 200);
   assert.equal((await request(`/api/households/${household.id}`, { cookie: workerLogin.cookie })).status, 404);
   for (const field of ["id", "barangayId", "purokId"]) {
     const injected = await request("/api/children", { method: "POST", cookie: workerLogin.cookie, body: { name: "Injected", birthday: created.birthday, sex: "M", parents: "Guardian", barangayId: barangay.id, purokId: purok.id, [field]: { $ne: null } } });

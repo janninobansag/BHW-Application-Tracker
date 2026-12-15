@@ -11,6 +11,7 @@ import { ageLabel, automaticClassificationCodes, effectiveClassification, quarte
 import { cmToFeetInches, feetInchesToCm } from "@/public/height-conversion.js";
 import { isAllowedNumericInput } from "@/public/numeric-field.js";
 import { kgToLbs, lbsToKg } from "@/public/weight-conversion.js";
+import { householdPhoneError, isHouseholdPhoneInput, localHouseholdPhone, normalizeHouseholdPhone } from "@/public/household-phone.js";
 import { firstHouseholdValidationIssue, type HouseholdValidationIssue } from "@/backend/src/household-profile";
 
 const blankMember = (): HouseholdMember => ({
@@ -35,6 +36,7 @@ const IssueContext = createContext<{ issue: HouseholdValidationIssue | null; cle
 const profileFieldNames: Record<string, string> = {
   Barangay: "barangayId", Purok: "purokId", Sitio: "sitioId", "Household number / address": "householdNumber", "Monthly income group": "income",
   "Respondent surname": "respondent.surname", "First name": "respondent.firstName", "Middle name": "respondent.middleName", "Relationship to household head": "respondentRelationship",
+  "Household head’s phone number": "headPhone",
   "NHTS household": "nhts", "Indigenous household": "indigenous", Tribe: "tribe", "HH head PhilHealth registered": "headPhilhealth", "PhilHealth ID": "headPhilhealthId", "PhilHealth category": "headPhilhealthCategory",
   Renter: "renter", "Months renting": "renterMonths", "Water source": "waterSource", "Other water source": "waterSourceOther", "Toilet type": "toiletType", "Waste disposal": "wasteMethod", "Blind drainage": "blindDrainage", "Other hazard": "hazardOther",
   "Interviewed by": "interviewedBy", "Reviewed by": "reviewedBy", "Encoded by": "encodedBy", "Date encoded": "dateEncoded",
@@ -60,7 +62,13 @@ function Field({ label, value, onChange, required, attempted = false, hint, type
   const { issue, clear } = useContext(IssueContext);
   const flagged = issue?.path === fieldPath(label, memberIndex);
   const missing = Boolean(required && attempted && !value.trim());
-  return <div className="household-field"><label htmlFor={id}>{label}{(required || flagged) && <span className={`household-required-mark${missing || flagged ? " is-missing" : ""}`} aria-hidden="true"> *</span>}</label><input id={id} type={type} value={value} onChange={(event) => { if (!isAllowedNumericInput(event.target.value, inputMode)) return; if (flagged) clear(); onChange(event.target.value); }} required={required} inputMode={inputMode} maxLength={maxLength ?? (inputMode === "numeric" ? 4 : inputMode === "decimal" ? 6 : undefined)} aria-invalid={missing || flagged} data-required-missing={missing || undefined} data-profile-issue={flagged || undefined} aria-describedby={[hint && `${id}-hint`, (missing || flagged) && `${id}-error`].filter(Boolean).join(" ") || undefined} />{hint && <small id={`${id}-hint`}>{hint}</small>}{(missing || flagged) && <small id={`${id}-error`} className="household-field-error">{flagged ? issue.message : `${label} is required.`}</small>}</div>;
+  const isPhone = type === "tel";
+  const updateValue = (next: string) => {
+    if (isPhone ? !isHouseholdPhoneInput(next) : !isAllowedNumericInput(next, inputMode)) return;
+    if (flagged) clear();
+    onChange(next);
+  };
+  return <div className="household-field"><label htmlFor={id}>{label}{(required || flagged) && <span className={`household-required-mark${missing || flagged ? " is-missing" : ""}`} aria-hidden="true"> *</span>}</label><input id={id} type={type} autoComplete={isPhone ? "off" : undefined} value={value} onChange={(event) => updateValue(event.target.value)} required={required} inputMode={isPhone ? "numeric" : inputMode} maxLength={maxLength ?? (inputMode === "numeric" ? 4 : inputMode === "decimal" ? 6 : undefined)} aria-invalid={missing || flagged} data-required-missing={missing || undefined} data-profile-issue={flagged || undefined} aria-describedby={[hint && `${id}-hint`, (missing || flagged) && `${id}-error`].filter(Boolean).join(" ") || undefined} />{hint && <small id={`${id}-hint`}>{hint}</small>}{(missing || flagged) && <small id={`${id}-error`} className="household-field-error">{flagged ? issue.message : `${label} is required.`}</small>}</div>;
 }
 
 function HeightField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -180,7 +188,11 @@ function DateField({ label, value, onChange, required, attempted = false, ageAsO
 
 export function HouseholdEditor({ user, barangays, puroks, sitios, existing }: { user: AppUser; barangays: Barangay[]; puroks: Purok[]; sitios: Sitio[]; existing?: HouseholdProfile }) {
   const router = useRouter();
-  const [profile, setProfile] = useState<HouseholdInput>(() => existing ? { ...existing, members: existing.members.map((member) => ({ ...member })) } : blankProfile());
+  const [profile, setProfile] = useState<HouseholdInput>(() => existing ? {
+    ...existing,
+    headPhone: localHouseholdPhone(existing.headPhone) ?? existing.headPhone,
+    members: existing.members.map((member) => ({ ...member })),
+  } : blankProfile());
   const [today, setToday] = useState(todayInManila);
   useEffect(() => { const timer = window.setInterval(() => setToday(todayInManila()), 60_000); return () => window.clearInterval(timer); }, []);
   const [step, setStep] = useState<1 | 2>(1);
@@ -228,6 +240,10 @@ export function HouseholdEditor({ user, barangays, puroks, sitios, existing }: {
       setAttempted(true);
       setError("");
       focusFirstIssue();
+      return;
+    }
+    if (next === 2 && normalizeHouseholdPhone(profile.headPhone ?? "") === null) {
+      showIssue({ path: "headPhone", message: householdPhoneError });
       return;
     }
     setError(""); setAttempted(false); setStep(next);
@@ -289,6 +305,7 @@ export function HouseholdEditor({ user, barangays, puroks, sitios, existing }: {
         <Field label="First name" value={profile.respondent.firstName} onChange={(value) => updateRespondent("firstName", value)} required attempted={attempted} maxLength={100} />
         <Field label="Middle name" value={profile.respondent.middleName} onChange={(value) => updateRespondent("middleName", value)} maxLength={100} />
         <RelationshipField label="Relationship to household head" value={profile.respondentRelationship} onChange={(value) => update("respondentRelationship", value)} attempted={attempted} />
+        <Field label="Household head’s phone number" value={profile.headPhone ?? ""} onChange={(value) => update("headPhone", value)} type="tel" hint="Optional. Enter 11 digits, for example 09123456789." />
         <SelectField label="NHTS household" value={profile.nhts} onChange={(value) => update("nhts", value)} options={[["", "Select"], ["nhts-4ps", "NHTS 4Ps"], ["nhts-non4ps", "NHTS non-4Ps"], ["non-nhts", "Non-NHTS"]]} />
         <SelectField label="Indigenous household" value={profile.indigenous} onChange={(value) => update("indigenous", value)} options={[["", "Select"], ["ip", "IP"], ["non-ip", "Non-IP"]]} />
         {profile.indigenous === "ip" && <Field label="Tribe" value={profile.tribe} onChange={(value) => update("tribe", value)} maxLength={100} />}

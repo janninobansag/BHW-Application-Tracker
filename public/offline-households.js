@@ -5,6 +5,7 @@ import { cmToFeetInches, feetInchesToCm } from "/height-conversion.js";
 import { isAllowedNumericInput } from "/numeric-field.js";
 import { kgToLbs, lbsToKg } from "/weight-conversion.js";
 import { buildHouseholdSummary, summarySectionGroups } from "/household-summary.js";
+import { householdPhoneError, isHouseholdPhoneInput, localHouseholdPhone, normalizeHouseholdPhone } from "/household-phone.js";
 
 const node = (tag, className = "", text = "") => { const item = document.createElement(tag); item.className = className; item.textContent = text; return item; };
 const createMember = () => ({ id: crypto.randomUUID(), surname: "", firstName: "", middleName: "", relationship: "", sex: "M", birthday: "", heightCm: "", weightKg: "", birthPlace: "", classifications: ["", "", "", ""], religion: "", civilStatus: "", education: "", nipStatus: "", covidStatus: "", profileRemarks: "", drinksAlcohol: false, smokes: false, occupation: "", philhealthId: "", membershipType: "", nutritionStatus: "", sexuallyActive: "", lastMenstrualPeriod: "", familyPlanningMethod: "", cancer: "", mentalHealth: "", hypertension: "", diabetes: "", tbDots: "", healthRemarks: "" });
@@ -25,7 +26,15 @@ function field(host, label, value, change, options = null, settings = {}) {
   if (options) { const choices = value && !options.some(([key]) => key === value) ? [...options, [value, `Previously entered: ${value}`]] : options; for (const [key, caption] of choices) { const option = node("option", "", caption); option.value = key; control.append(option); } }
   else { control.type = settings.type || "text"; if (settings.inputMode) control.inputMode = settings.inputMode; if (settings.maxLength || settings.inputMode) control.maxLength = settings.maxLength || (settings.inputMode === "numeric" ? 4 : 6); }
   control.value = value || ""; control.required = !!settings.required;
-  control.addEventListener("input", () => { if (!isAllowedNumericInput(control.value, settings.inputMode) || (settings.maxValue !== undefined && control.value !== "" && Number(control.value) >= settings.maxValue)) { control.value = control.dataset.previousValue || ""; return; } control.dataset.previousValue = control.value; change(control.value); });
+  control.addEventListener("input", () => {
+    const valid = settings.type === "tel" ? isHouseholdPhoneInput(control.value) : isAllowedNumericInput(control.value, settings.inputMode);
+    if (!valid || (settings.maxValue !== undefined && control.value !== "" && Number(control.value) >= settings.maxValue)) {
+      control.value = control.dataset.previousValue || "";
+      return;
+    }
+    control.dataset.previousValue = control.value;
+    change(control.value);
+  });
   control.dataset.previousValue = control.value;
   wrap.append(title, control); host.append(wrap); return control;
 }
@@ -151,13 +160,37 @@ export function renderOfflineHouseholds(root, contents, route, onSaved) {
     const list = node("div", "household-list"); panel.append(list); root.append(panel);
     const draw = () => { list.replaceChildren(); const query = filter.value.trim().toLowerCase(); const visible = profiles.filter((item) => `${item.householdNumber} ${item.respondent.surname} ${item.respondent.firstName} ${item.barangay_name} ${item.purok_name}`.toLowerCase().includes(query));
       if (!visible.length) list.append(node("p", "empty-state", profiles.length ? "No matching households." : "No household profiles yet."));
-      for (const profile of visible) { const card = node("article", "household-card"); const info = node("div", "household-card-main"); const name = node("div"); name.append(node("span", "household-number", `Household ${profile.householdNumber}`), node("h3", "", `${profile.respondent.surname}, ${profile.respondent.firstName}`), node("p", "", `${profile.barangay_name || ""} / ${profile.purok_name || ""}`)); info.append(name, node("span", "household-member-count", `${profile.members.length} members`)); card.append(info); const footer = node("div", "household-card-footer"); const actions = node("div", "household-card-actions"); actions.append(link(detail(profile.id), "Edit")); actions.append(button("Delete", () => confirmOfflineDelete(profile, async () => { await queueWorkerHouseholdDelete(profile.id, profile.updated_at || undefined); onSaved(); }), "household-delete-button")); footer.append(node("span", "", contents.pending.some((item) => item.id === profile.id) ? "Waiting to sync" : "Saved on this device"), actions); card.append(footer); list.append(card); }
+      for (const profile of visible) {
+        const card = node("article", "household-card");
+        const info = node("div", "household-card-main");
+        const name = node("div");
+        const contact = node("div", "household-card-contact");
+        const location = [profile.barangay_name, profile.purok_name, profile.sitio_name].filter(Boolean).join(" / ");
+        const phone = localHouseholdPhone(profile.headPhone);
+        if (location) contact.append(node("p", "", location));
+        if (phone) contact.append(link(`tel:${phone}`, `Number: ${phone}`, "household-phone-link"));
+        name.append(node("span", "household-number", `Household ${profile.householdNumber}`), node("h3", "", `${profile.respondent.surname}, ${profile.respondent.firstName}`), contact);
+        info.append(name, node("span", "household-member-count", `${profile.members.length} members`));
+
+        const footer = node("div", "household-card-footer");
+        const actions = node("div", "household-card-actions");
+        actions.append(link(detail(profile.id), "Edit"));
+        actions.append(button("Delete", () => confirmOfflineDelete(profile, async () => {
+          await queueWorkerHouseholdDelete(profile.id, profile.updated_at || undefined);
+          onSaved();
+        }), "household-delete-button"));
+        footer.append(node("span", "", contents.pending.some((item) => item.id === profile.id) ? "Waiting to sync" : "Saved on this device"), actions);
+        card.append(info, footer);
+        list.append(card);
+      }
     }; filter.addEventListener("input", draw); draw(); return;
   }
 
   const existing = route.recordId === "new" ? null : profiles.find((item) => item.id === route.recordId);
   if (route.recordId !== "new" && !existing) { root.append(node("p", "notice", "This household is not available on this device."), link(home, "Back to households")); return; }
-  const profile = existing ? structuredClone(existing) : createProfile(); const panel = node("section", "panel household-editor"); root.append(panel);
+  const profile = existing ? structuredClone(existing) : createProfile();
+  if (existing?.headPhone) profile.headPhone = localHouseholdPhone(existing.headPhone) ?? existing.headPhone;
+  const panel = node("section", "panel household-editor"); root.append(panel);
   panel.append(link(home, "Back to households")); const heading = node("h2", "", existing ? "Edit household" : "Add household"); heading.tabIndex = -1; panel.append(heading, node("p", "household-required-note", "Fields marked * are required."));
   const status = node("p", "household-error"); status.hidden = true; status.setAttribute("role", "alert"); panel.append(status);
   const steps = node("nav", "household-steps"); steps.setAttribute("aria-label", "Profile pages"); panel.append(steps);
@@ -170,6 +203,7 @@ export function renderOfflineHouseholds(root, contents, route, onSaved) {
     control.dataset.householdChecked = "true";
     const wrap = control.closest(".household-field");
     if (!wrap) return;
+    if (control.type === "tel") control.setCustomValidity(normalizeHouseholdPhone(control.value) === null ? householdPhoneError : "");
     const invalid = !control.validity.valid;
     control.setAttribute("aria-invalid", String(invalid));
     wrap.querySelector(".household-required-mark")?.classList.toggle("is-missing", invalid && control.required);
@@ -177,13 +211,14 @@ export function renderOfflineHouseholds(root, contents, route, onSaved) {
     if (!invalid) { message?.remove(); control.removeAttribute("aria-describedby"); return; }
     if (!message) { message = node("small", "household-field-error"); message.id = `${control.id}-error`; wrap.append(message); }
     const label = wrap.querySelector("label")?.firstChild?.textContent || "This field";
-    message.textContent = control.dataset.householdDate === "true" && control.value ? "Enter a valid date as MM/DD/YYYY." : `${label} is required.`;
+    if (control.type === "tel") message.textContent = control.validationMessage;
+    else message.textContent = control.dataset.householdDate === "true" && control.value ? "Enter a valid date as MM/DD/YYYY." : `${label} is required.`;
     control.setAttribute("aria-describedby", message.id);
   }
   panel.addEventListener("input", (event) => { if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) updateFieldFeedback(event.target); });
   panel.addEventListener("change", (event) => { if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) updateFieldFeedback(event.target); });
   function validateFields(host, focus = true) {
-    const controls = host.querySelectorAll("input[required], select[required], input[data-household-date]");
+    const controls = host.querySelectorAll("input[required], select[required], input[data-household-date], input[type=tel]");
     let firstInvalid = null;
     for (const control of controls) { updateFieldFeedback(control, true); if (!control.validity.valid && !firstInvalid) firstInvalid = control; }
     if (firstInvalid && focus) { const details = firstInvalid.closest("details"); if (details) details.open = true; firstInvalid.focus(); firstInvalid.scrollIntoView({ block: "center" }); }
@@ -201,6 +236,9 @@ export function renderOfflineHouseholds(root, contents, route, onSaved) {
   const respondent = grid(section(first, "Respondent and household status"));
   for (const [key, label, required] of [["surname", "Respondent surname", true], ["firstName", "First name", true], ["middleName", "Middle name", false]]) field(respondent, label, profile.respondent[key], (value) => { profile.respondent[key] = value; }, null, { required, maxLength: 100 });
   relationshipField(respondent, "Relationship to household head", profile.respondentRelationship, (value) => { profile.respondentRelationship = value; });
+  const phoneField = field(respondent, "Household head’s phone number (11 digits, optional)", profile.headPhone, (value) => { profile.headPhone = value; }, null, { type: "tel" });
+  phoneField.inputMode = "numeric";
+  phoneField.autocomplete = "off";
   field(respondent, "NHTS household", profile.nhts, (value) => { profile.nhts = value; }, [["", "Select"], ["nhts-4ps", "NHTS 4Ps"], ["nhts-non4ps", "NHTS non-4Ps"], ["non-nhts", "Non-NHTS"]]); field(respondent, "Indigenous household", profile.indigenous, (value) => { profile.indigenous = value; }, [["", "Select"], ["ip", "IP"], ["non-ip", "Non-IP"]]); field(respondent, "Tribe", profile.tribe, (value) => { profile.tribe = value; }); field(respondent, "HH head PhilHealth registered", profile.headPhilhealth, (value) => { profile.headPhilhealth = value; }, yesNo); field(respondent, "PhilHealth ID", profile.headPhilhealthId, (value) => { profile.headPhilhealthId = value; }); field(respondent, "PhilHealth category", profile.headPhilhealthCategory, (value) => { profile.headPhilhealthCategory = value; }, membershipOptions);
   const memberSection = section(first, "Household members"); const memberHost = node("div"); memberSection.append(memberHost); const add = button("+ Add member", () => { if (profile.members.length >= 10) return; profile.members.push(createMember()); buildMembers(); }, "secondary-button household-add"); memberSection.append(add);
   function buildMembers() { memberHost.replaceChildren(); classificationRefreshes.clear(); ageRefreshes.clear(); add.hidden = profile.members.length >= 10; for (const [index, member] of profile.members.entries()) { const detailNode = node("details", "household-member"); if (index === profile.members.length - 1) detailNode.open = true; detailNode.append(node("summary", "", `${index + 1}. ${member.surname || member.firstName ? `${member.surname}, ${member.firstName}` : "New member"}`)); const body = grid(detailNode); memberHost.append(detailNode);
