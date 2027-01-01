@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/Services/auth";
-import { isSetupComplete } from "@/Data/repositories";
+import { getSetupStatus } from "@/Data/repositories";
+import { setupRedirect } from "@/Services/setup-route";
 import { login } from "@/Client/controllers/actions";
 import { BrandIcon } from "@/Client/views/components/brand-icon";
+import { ServiceUnavailable } from "@/Client/views/components/service-unavailable";
 import { FeedbackDialog } from "@/Client/views/components/feedback-dialog";
 import { PasswordInput } from "@/Client/views/components/password-input";
 import { OfflineSession } from "@/Client/views/components/offline-session";
@@ -12,7 +14,10 @@ import { postLoginRoute } from "@/Services/post-login-route";
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ message?: string; feedbackError?: string; feedbackId?: string }> }) {
-  if (!(await isSetupComplete())) redirect("/setup");
+  const setupStatus = await getSetupStatus();
+  if (setupStatus === "unavailable") return <ServiceUnavailable />;
+  const destination = setupRedirect(setupStatus, "login");
+  if (destination) redirect(destination);
   const user = await getCurrentUser();
   if (user) redirect(postLoginRoute(user));
   const { message, feedbackError, feedbackId } = await searchParams;
