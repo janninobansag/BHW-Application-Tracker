@@ -1,14 +1,19 @@
 import { redirect } from "next/navigation";
-import { isSetupComplete } from "@/Data/repositories";
+import { getSetupStatus } from "@/Data/repositories";
+import { setupRedirect } from "@/Services/setup-route";
 import { setupAdmin } from "@/Client/controllers/actions";
 import { BrandIcon } from "@/Client/views/components/brand-icon";
+import { ServiceUnavailable } from "@/Client/views/components/service-unavailable";
 import { FeedbackDialog } from "@/Client/views/components/feedback-dialog";
 import { PasswordInput } from "@/Client/views/components/password-input";
 
 export const dynamic = "force-dynamic";
 
 export default async function SetupPage({ searchParams }: { searchParams: Promise<{ message?: string; feedbackError?: string; feedbackId?: string }> }) {
-  if (await isSetupComplete()) redirect("/login");
+  const setupStatus = await getSetupStatus();
+  if (setupStatus === "unavailable") return <ServiceUnavailable />;
+  const destination = setupRedirect(setupStatus, "setup");
+  if (destination) redirect(destination);
   const { message, feedbackError, feedbackId } = await searchParams;
   return <main className="auth-page setup-page"><div className="auth-panel">
     <FeedbackDialog message={message} isError={feedbackError === "1"} feedbackId={feedbackId} />

@@ -478,7 +478,11 @@ router.post("/api/households", async (req, res, next) => {
         if (expected === null && current.created_by === user.id && JSON.stringify(parseHouseholdProfile(current)) === JSON.stringify(input)) return res.json({ message: "Household already synced.", household: current });
         return message(res, 409, "This household changed online. Reload it before saving.");
       }
-      const updated: HouseholdProfile = { ...input, id, created_by: current.created_by, created_at: current.created_at, updated_at: now() };
+      const updated: HouseholdProfile = {
+        // Older clients may omit the field. An explicit blank still clears it.
+        ...(current.headPhone === undefined ? {} : { headPhone: current.headPhone }),
+        ...input, id, created_by: current.created_by, created_at: current.created_at, updated_at: now(),
+      };
       const result = await db.collection<HouseholdProfile>("household_profiles").replaceOne({ id, updated_at: expected }, updated);
       if (!result.matchedCount) return message(res, 409, "This household changed online. Reload it before saving.");
       return res.json({ message: "Household updated.", household: updated });

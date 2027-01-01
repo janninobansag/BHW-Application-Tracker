@@ -1,3 +1,5 @@
+import { householdPhoneError, normalizeHouseholdPhone } from "../../public/household-phone.js";
+
 export type HouseholdMember = {
   id: string;
   surname: string; firstName: string; middleName: string;
@@ -17,6 +19,7 @@ export type HouseholdMember = {
 export type HouseholdInput = {
   barangayId: string; purokId: string; sitioId: string;
   householdNumber: string;
+  headPhone?: string;
   respondent: { surname: string; firstName: string; middleName: string };
   respondentRelationship: string;
   visits: [string, string, string, string];
@@ -121,6 +124,8 @@ export function parseHouseholdProfile(value: unknown, report?: ReportIssue): Hou
   if (!surname) return invalid(report, "respondent.surname", "Enter the respondent's surname.");
   if (!firstName) return invalid(report, "respondent.firstName", "Enter the respondent's first name.");
   if (middleName === null) return invalid(report, "respondent.middleName", "This entry is too long.");
+  const headPhone = source.headPhone === undefined ? undefined : normalizeHouseholdPhone(source.headPhone);
+  if (headPhone === null) return invalid(report, "headPhone", householdPhoneError);
   if (!Array.isArray(source.visits) || source.visits.length !== 4) return invalid(report, "visits.0", "Enter a valid visit date.");
   const visits = source.visits.map((entry) => date(entry ?? ""));
   const invalidVisit = visits.findIndex((entry) => entry === null);
@@ -161,6 +166,7 @@ export function parseHouseholdProfile(value: unknown, report?: ReportIssue): Hou
   if (new Set(members.map((entry) => entry?.id)).size !== members.length) return invalid(report, "members", "Each member needs a unique record.");
   return {
     barangayId, purokId, sitioId, householdNumber,
+    ...(headPhone === undefined ? {} : { headPhone }),
     respondent: { firstName, middleName, surname }, respondentRelationship: strings.respondentRelationship!, visits: visits as HouseholdInput["visits"],
     nhts: nhts!, indigenous: indigenous!, tribe: strings.tribe!, headPhilhealth: headPhilhealth!,
     headPhilhealthId: strings.headPhilhealthId!, headPhilhealthCategory: strings.headPhilhealthCategory!,
