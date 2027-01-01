@@ -3,8 +3,15 @@ import { backendJson, backendRequest } from "./api-client";
 import type { AppUser, Barangay, Child, HouseholdProfile, ManagedUser, Purok, Sitio, TimbangRecord, WorkerRecords } from "./entities";
 export type { Barangay, Child, ManagedUser, Purok, Sitio } from "./entities";
 
-export async function isSetupComplete(): Promise<boolean> {
-  return (await backendJson<{ complete: boolean }>("/auth/setup-status")).complete;
+import type { SetupStatus } from "@/Services/setup-route";
+
+export async function getSetupStatus(): Promise<SetupStatus> {
+  try {
+    const { complete } = await backendJson<{ complete: boolean }>("/auth/setup-status");
+    return complete ? "complete" : "incomplete";
+  } catch {
+    return "unavailable";
+  }
 }
 
 export async function listBarangays(_user?: AppUser): Promise<Barangay[]> {
