@@ -16,7 +16,7 @@ Private API responses, including errors, use no-store. API errors return generic
 
 ## Browser protection
 
-Next.js HTML uses a fresh random CSP nonce for each response. Production permits trusted framework scripts and their dependencies without unsafe-inline or unsafe-eval for scripts. Development permits eval for the framework debugger. Static offline HTML loads local external scripts only. Inline styles remain permitted because the UI component library positions popovers with styles.
+Next.js HTML uses a fresh random CSP nonce for each response. Production scripts must be same-origin and inline scripts require the per-response nonce, without unsafe-inline or unsafe-eval. Same-origin scripts are allowed because Next.js emits some loading-boundary chunks without a nonce. Development permits eval for the framework debugger. Static offline HTML loads local external scripts only. Inline styles remain permitted because the UI component library positions popovers with styles.
 
 Headers prevent framing, restrict resource access, suppress referrer URLs, and disable unused camera, microphone, and geolocation access. Production HSTS starts with a five-minute lifetime. CSP violation reports are bounded in size and rate, and log only allowlisted directive counts, excluding URLs, samples, and user data. Trusted Types enforcement is not enabled: it requires a separate compatibility review of framework DOM sinks.
 
