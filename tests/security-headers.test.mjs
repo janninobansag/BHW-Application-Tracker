@@ -6,8 +6,8 @@ import { POST } from "../app/api/security-report/route.ts";
 test("production scripts require a per-response nonce, with no inline or eval escape", () => {
   const policy = contentSecurityPolicy("randomNonce", true);
   const script = policy.split("; ").find((directive) => directive.startsWith("script-src "));
-  assert.match(script, /'nonce-randomNonce' 'strict-dynamic'/);
-  assert.doesNotMatch(script, /unsafe-inline|unsafe-eval/);
+  assert.match(script, /^script-src 'self' 'nonce-randomNonce' 'report-sample'$/);
+  assert.doesNotMatch(script, /strict-dynamic|unsafe-inline|unsafe-eval/);
   assert.match(policy, /worker-src 'self'/);
   assert.match(policy, /frame-ancestors 'none'/);
   assert.match(policy, /form-action 'self'/);
