@@ -1,7 +1,8 @@
 export function contentSecurityPolicy(nonce?: string, production = false): string {
   return [
     "default-src 'self'",
-    nonce ? `script-src 'nonce-${nonce}' 'strict-dynamic' 'report-sample'${production ? "" : " 'unsafe-eval'"}` : "script-src 'self' 'report-sample'",
+    // 'self' allows Next.js's same-origin loading-boundary chunks, which are emitted without a nonce.
+    nonce ? `script-src 'self' 'nonce-${nonce}' 'report-sample'${production ? "" : " 'unsafe-eval'"}` : "script-src 'self' 'report-sample'",
     // The existing component library uses inline styles for popover positioning.
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
